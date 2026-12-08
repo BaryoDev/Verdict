@@ -24,18 +24,28 @@ Three consequences shape the design:
 request value gets interpolated. Messages are neutralised of control characters
 and bounded in length at construction, in the core package, so a carriage return
 cannot forge a line in a plain-text log sink and an oversized request value
-cannot carry its size into the log.
+cannot carry its size into the log. An error code set in source is trusted and
+left alone. One read from JSON is rejected if it holds a control character or
+is longer than 256 characters.
 
 **An exception message was written for an operator, not a client.** Anything
 holding an exception is treated as internal by `Verdict.AspNetCore`: its message
 and its code are both withheld from the response unless `IncludeExceptionDetails`
 is explicitly turned on, and it maps to 500 rather than 400.
 `Error.FromException` uses a constant code rather than the exception's type name,
-because the type name identifies the data access stack.
+because the type name identifies the data access stack. `Verdict.Json` writes
+nothing from `Error.Exception` unless `includeExceptionDetails` is turned on,
+and every registration helper registers the `Error` converter. On the net8.0
+and net10.0 builds the property is also marked `[JsonIgnore]`, so an `Error`
+given to System.Text.Json with no Verdict converter at all still leaves it out.
+The netstandard2.0 build of the core package cannot carry that attribute, so
+there the converter is the only thing that keeps the exception out.
 
 **Deserialisation is a trust boundary.** `Verdict.Json` rejects a success that
 carries no value rather than producing one holding `default(T)`, and rejects a
-failure with no error. A malformed payload throws `JsonException` rather than
+failure with no error. It rejects a payload that contradicts itself: a success
+that also carries an error, or `isSuccess`, `error`, or an error's `code` or
+`message` given twice. A malformed payload throws `JsonException` rather than
 producing a plausible-looking result.
 
 ## What is yours rather than ours

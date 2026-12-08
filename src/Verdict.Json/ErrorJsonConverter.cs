@@ -16,6 +16,15 @@ public class ErrorJsonConverter : JsonConverter<Error>
     /// </summary>
     public bool IncludeExceptionDetails { get; set; } = false;
 
+    // The longest code Read accepts. Error bounds the message itself but not the
+    // code, because a code set in source is trusted. One read from JSON is not.
+    private const int MaxCodeLength = 256;
+
+    // The most JSON text a code of MaxCodeLength can take: every UTF-16 unit
+    // written as a six byte \uXXXX escape. Anything longer is over the bound
+    // however it is written, so it is refused before the string is built.
+    private const int MaxCodeBytes = MaxCodeLength * 6;
+
     /// <inheritdoc />
     public override Error Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
@@ -26,6 +35,8 @@ public class ErrorJsonConverter : JsonConverter<Error>
 
         string code = string.Empty;
         string message = string.Empty;
+        var sawCode = false;
+        var sawMessage = false;
 
         while (reader.Read())
         {
@@ -45,7 +56,29 @@ public class ErrorJsonConverter : JsonConverter<Error>
             switch (propertyName?.ToLowerInvariant())
             {
                 case "code":
+                    // A repeat used to take the last one, so a reader that takes
+                    // the first saw a different code in the same bytes.
+                    if (sawCode)
+                    {
+                        throw new JsonException("Duplicate 'code' property");
+                    }
+
+                    sawCode = true;
+
+                    if (reader.TokenType == JsonTokenType.String
+                        && (reader.HasValueSequence ? reader.ValueSequence.Length : reader.ValueSpan.Length) > MaxCodeBytes)
+                    {
+                        throw new JsonException($"Error code is longer than {MaxCodeLength} characters");
+                    }
+
                     code = reader.GetString() ?? string.Empty;
+                    if (code.Length > MaxCodeLength)
+                    {
+                        // Without a bound the code carried whatever size the
+                        // sender chose into every log line and problem document.
+                        throw new JsonException($"Error code is longer than {MaxCodeLength} characters");
+                    }
+
                     foreach (var c in code)
                     {
                         // A code is written into log lines, so a control character in one
@@ -58,6 +91,12 @@ public class ErrorJsonConverter : JsonConverter<Error>
 
                     break;
                 case "message":
+                    if (sawMessage)
+                    {
+                        throw new JsonException("Duplicate 'message' property");
+                    }
+
+                    sawMessage = true;
                     message = reader.GetString() ?? string.Empty;
                     break;
                 default:

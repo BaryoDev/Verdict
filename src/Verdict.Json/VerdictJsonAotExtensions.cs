@@ -41,15 +41,22 @@ public static class VerdictJsonAotExtensions
     }
 
     /// <summary>
-    /// Registers the converter for the non-generic <see cref="Result"/>.
+    /// Registers converters for the non-generic <see cref="Result"/> and
+    /// <see cref="Error"/>.
     /// </summary>
-    /// <param name="options">The options to add the converter to.</param>
+    /// <param name="options">The options to add the converters to.</param>
     /// <returns>The same options, for chaining.</returns>
     public static JsonSerializerOptions AddVerdictResultConverter(this JsonSerializerOptions options)
     {
         if (options == null) throw new ArgumentNullException(nameof(options));
 
-        options.Converters.Add(new ResultNonGenericJsonConverter(new ErrorJsonConverter()));
+        // The Error converter is registered here too, as it is in
+        // AddVerdictConverter<T>. Without it an Error serialised on its own, or
+        // as a property of another type, goes to the object serialiser, which
+        // writes Error.Exception.
+        var errorConverter = new ErrorJsonConverter();
+        options.Converters.Add(errorConverter);
+        options.Converters.Add(new ResultNonGenericJsonConverter(errorConverter));
         return options;
     }
 }

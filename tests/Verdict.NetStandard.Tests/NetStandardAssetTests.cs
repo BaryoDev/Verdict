@@ -164,6 +164,20 @@ public class NetStandardAssetTests
     }
 
     [Fact]
+    public void AddVerdictResultConverterKeepsTheExceptionOffTheWire()
+    {
+        // The netstandard2.0 build of the core package cannot mark
+        // Error.Exception with JsonIgnore, so on this asset the Error converter
+        // is the only thing between the exception and the wire.
+        var options = new JsonSerializerOptions().AddVerdictResultConverter();
+        var error = Error.FromException(new InvalidOperationException("Password=hunter2"), sanitize: true);
+
+        var json = JsonSerializer.Serialize(error, options);
+
+        Assert.Equal("{\"code\":\"UNHANDLED_EXCEPTION\",\"message\":\"An error occurred.\"}", json);
+    }
+
+    [Fact]
     public void JsonStillRejectsASuccessWithNoValue()
     {
         var options = VerdictJsonExtensions.CreateVerdictJsonOptions();

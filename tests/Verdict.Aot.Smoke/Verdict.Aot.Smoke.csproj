@@ -13,16 +13,10 @@
     <InvariantGlobalization>true</InvariantGlobalization>
     <TrimmerSingleWarn>false</TrimmerSingleWarn>
 
-    <!-- Error.Exception is a public property, so any consumer's source-generated
-         JSON context emits an Exception serializer, and that touches
-         Exception.TargetSite. Two IL2026 warnings follow from a design decision
-         in the library rather than from anything this project does.
-
-         Downgraded rather than silenced. NoWarn would hide any other IL2026 that
-         appeared later, including one this project did cause, and the point of
-         publishing this app is to find out what the trim analyser says. The
-         count is asserted in CI, so a third warning fails the build. -->
-    <WarningsNotAsErrors>$(WarningsNotAsErrors);IL2026</WarningsNotAsErrors>
+    <!-- No IL warning is downgraded or silenced here. Error.Exception used to
+         pull an Exception serializer, and two IL2026 warnings with it, into
+         this project's JSON context. The property is [JsonIgnore] now. CI
+         counts IL2026 in the publish output and fails on the first one. -->
   </PropertyGroup>
 
   <ItemGroup>
