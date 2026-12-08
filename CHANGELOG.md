@@ -26,6 +26,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   throw at run time. A `#pragma` also does not reach the publish-time trimmer;
   if you suppress, use `UnconditionalSuppressMessage` and only in an app that is
   not trimmed.
+- **A successful result assigned to `Result<object>`, `RichResult<object>` or
+  `MultiResult<object>` now carries the inner value, not the boxed result.**
+  This is the other half of the fix below, and it changes what working code
+  reads. No signature changed.
+
+  ```csharp
+  Result<object> outer = Result<int>.Success(42);
+
+  var old = ((Result<int>)outer.Value).Value;   // 3.0.1: 42. Now: InvalidCastException
+  var now = (int)outer.Value;                   // 42
+  ```
+
+  A `Result.Success()` assigned to `Result<object>` is a success holding `null`.
+  To keep a result inside a result on purpose, name it in the type:
+  `Result<Result<int>>` is not flattened.
 
 ### Fixed
 
@@ -33,6 +48,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   feed.** The code went on into log lines as `[{ErrorCode}]` and could forge a
   line. It now throws `JsonException` for a code containing a control character.
   The comment on `Error` that claimed the code throws on bad input is corrected.
+- **A failed result assigned to `Result<object>` became a success.**
+  `Result<object> outer = inner;` compiles for any `Result<T>` or `Result`,
+  because the compiler boxes `inner` and uses the conversion from `T`. The
+  outcome was a success holding the boxed failure, so an endpoint typed
+  `Result<object>` that returned a failed lookup answered 200. The same happened
+  with `Result<object>.Success(inner)`, with `RichResult<object>` and
+  `MultiResult<object>`, and with `Map` or `Try` producing `object`. The result
+  is now flattened: a failed one gives a failure with the same error, a
+  `MultiResult` keeps every error and a `RichResult` keeps its metadata. Only
+  `T = object` is checked, so every other `T` costs what it did.
+- Not fixed here: a `RichResult` or `MultiResult` assigned to a plain
+  `Result<object>`, and a `RichResult` assigned to `MultiResult<object>` or the
+  reverse, are still wrapped. The target package cannot see the source type.
+  Convert first (`Result<int> plain = rich;`, `multi.ToSingleResult()`).
 
 ### Documentation
 
