@@ -70,9 +70,9 @@ Reading a result through the interface boxes it, so ordinary code should use
 `IsSuccess`, `Value` and `Error`. The interface is for the Verdict packages.
 Implementing it in your own code is not supported: the packages trust what an
 implementation reports, and members can be added in a later version. It is
-marked `EditorBrowsable(Never)` for that reason. The interface was added after
-3.0.1, as a minor version: Verdict, Verdict.Rich and Verdict.Extensions all need
-to be on a version that has it.
+marked `EditorBrowsable(Never)` for that reason. The interface was added in
+3.1.0: Verdict, Verdict.Rich and Verdict.Extensions all need to be on 3.1.0 or
+later.
 
 ## What it costs
 

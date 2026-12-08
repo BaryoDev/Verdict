@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.1.0] - 2026-12-08
+
+A failed result assigned to `Result<object>` no longer reads as a success,
+`Verdict.Json` stops writing exceptions and accepting contradictory payloads,
+and `Verdict.AspNetCore` is trim and Native AOT safe. Each fix has a test that
+fails without it. All eight packages are 3.1.0.
+
 ### Added
 
 - `ToHttpResult` overloads that take a `JsonTypeInfo<T>` (generic, with and
