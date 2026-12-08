@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Text.Json;
 using Verdict.Json;
 using Xunit;
@@ -123,6 +124,41 @@ public class UntrustedPayloadTests
     public void AContradictoryNonGenericPayloadIsRejected(string payload)
     {
         Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Result>(payload, Options));
+    }
+
+    [Theory]
+    [InlineData("{\"isSuccess\":false,\"error\":{\"code\":\"FIRST\",\"message\":\"1\"},\"error\":{\"code\":\"SECOND\",\"message\":\"2\"}}")]
+    [InlineData("{\"isSuccess\":false,\"error\":{\"code\":\"FIRST\",\"message\":\"1\"},\"Error\":{\"code\":\"SECOND\",\"message\":\"2\"}}")]
+    [InlineData("{\"isSuccess\":false,\"error\":{\"code\":\"FIRST\",\"message\":\"m\",\"code\":\"SECOND\"}}")]
+    [InlineData("{\"isSuccess\":false,\"error\":{\"code\":\"FIRST\",\"message\":\"m\",\"Code\":\"SECOND\"}}")]
+    [InlineData("{\"isSuccess\":false,\"error\":{\"code\":\"C\",\"message\":\"first\",\"message\":\"second\"}}")]
+    public void ARepeatedErrorCodeOrMessageIsRejected(string payload)
+    {
+        // The last one used to win, so a reader that takes the first saw a
+        // different error code or message in the same bytes.
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Result<int>>(payload, Options));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Result>(payload, Options));
+    }
+
+    [Theory]
+    [InlineData("{\"code\":\"FIRST\",\"message\":\"m\",\"code\":\"SECOND\"}")]
+    [InlineData("{\"code\":\"C\",\"message\":\"first\",\"Message\":\"second\"}")]
+    public void ARepeatedCodeOrMessageInABareErrorIsRejected(string payload)
+    {
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Error>(payload, Options));
+    }
+
+    [Fact]
+    public void ANestedPropertyWithTheSameNameIsNotARepeat()
+    {
+        // What System.Text.Json wrote for an Error before any Verdict converter
+        // was registered: the exception is an object with its own Message.
+        var result = JsonSerializer.Deserialize<Result<int>>(
+            "{\"isSuccess\":false,\"error\":{\"Code\":\"C\",\"Message\":\"m\",\"Exception\":{\"Message\":\"inner\"}}}",
+            Options);
+
+        Assert.Equal("C", result.Error.Code);
+        Assert.Equal("m", result.Error.Message);
     }
 
     [Fact]
@@ -277,6 +313,34 @@ public class ErrorCodeControlCharacterTests
             JsonSerializer.Deserialize<Result>(FailureWithCodeOfLength(length), Options));
         Assert.Throws<JsonException>(() =>
             JsonSerializer.Deserialize<Error>(ErrorWithCodeOfLength(length), Options));
+    }
+
+    [Theory]
+    [InlineData("\\u0041", 256, true)]
+    [InlineData("\\u0041", 257, false)]
+    [InlineData("\\uD83D\\uDE00", 128, true)]
+    [InlineData("\\uD83D\\uDE00", 129, false)]
+    [InlineData("\U0001F600", 128, true)]
+    [InlineData("\U0001F600", 129, false)]
+    [InlineData("\u4e2d", 256, true)]
+    [InlineData("\u4e2d", 257, false)]
+    public void TheCodeBoundCountsCharactersHoweverTheyAreWritten(string unit, int count, bool accepted)
+    {
+        // The bound is 256 UTF-16 code units of the decoded code. The reader
+        // refuses anything over 1,536 bytes of JSON text before decoding it,
+        // which is 256 units at six bytes each, the longest a unit can be
+        // written. So an escaped code at the bound has to be accepted.
+        var code = string.Concat(Enumerable.Repeat(unit, count));
+        var payload = "{\"code\":\"" + code + "\",\"message\":\"m\"}";
+
+        if (accepted)
+        {
+            Assert.Equal(256, JsonSerializer.Deserialize<Error>(payload, Options).Code.Length);
+        }
+        else
+        {
+            Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Error>(payload, Options));
+        }
     }
 
     [Fact]

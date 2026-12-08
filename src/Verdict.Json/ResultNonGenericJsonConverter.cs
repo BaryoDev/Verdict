@@ -90,6 +90,11 @@ public class ResultNonGenericJsonConverter : JsonConverter<Result>
                     isSuccess = reader.GetBoolean();
                     break;
                 case "error":
+                    if (sawError)
+                    {
+                        throw new JsonException("Duplicate 'error' property");
+                    }
+
                     error = _errorConverter.Read(ref reader, typeof(Error), options);
                     sawError = true;
                     break;

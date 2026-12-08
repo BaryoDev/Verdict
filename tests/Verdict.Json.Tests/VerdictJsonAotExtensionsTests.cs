@@ -75,9 +75,55 @@ public class VerdictJsonAotExtensionsTests
             "{\"isSuccess\":true,\"error\":" + error + "}", options));
     }
 
+    [Fact]
+    public void TheFirstErrorConverterRegisteredIsTheOneUsed()
+    {
+        // System.Text.Json takes the first converter that fits. Every Verdict
+        // helper registers one for Error, so a caller's own has to come first.
+        var before = new JsonSerializerOptions();
+        before.Converters.Add(new PrefixingErrorConverter());
+        before.AddVerdictResultConverter();
+
+        var after = new JsonSerializerOptions().AddVerdictResultConverter();
+        after.Converters.Add(new PrefixingErrorConverter());
+
+        var error = new Error("X", "m");
+
+        Assert.Equal("\"CUSTOM:X\"", JsonSerializer.Serialize(error, before));
+        Assert.Equal("{\"code\":\"X\",\"message\":\"m\"}", JsonSerializer.Serialize(error, after));
+    }
+
+    [Fact]
+    public void ExceptionDetailsApplyToABareErrorOnlyWhenAddVerdictConvertersComesFirst()
+    {
+        var error = TestErrors.Sanitised(Secret, thrown: true);
+
+        var detailsFirst = new JsonSerializerOptions()
+            .AddVerdictConverters(includeExceptionDetails: true)
+            .AddVerdictResultConverter();
+        var detailsLast = new JsonSerializerOptions()
+            .AddVerdictResultConverter()
+            .AddVerdictConverters(includeExceptionDetails: true);
+
+        Assert.Contains("\"exceptionType\":\"InvalidOperationException\"", JsonSerializer.Serialize(error, detailsFirst));
+        Assert.Equal(SanitisedError, JsonSerializer.Serialize(error, detailsLast));
+    }
+
     private sealed class ErrorHolder
     {
         public Error Error { get; set; }
+    }
+
+    private sealed class PrefixingErrorConverter : System.Text.Json.Serialization.JsonConverter<Error>
+    {
+        public override Error Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            reader.Skip();
+            return new Error("CUSTOM_READ", "custom");
+        }
+
+        public override void Write(Utf8JsonWriter writer, Error value, JsonSerializerOptions options) =>
+            writer.WriteStringValue("CUSTOM:" + value.Code);
     }
 }
 

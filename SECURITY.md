@@ -44,8 +44,9 @@ there the converter is the only thing that keeps the exception out.
 **Deserialisation is a trust boundary.** `Verdict.Json` rejects a success that
 carries no value rather than producing one holding `default(T)`, and rejects a
 failure with no error. It rejects a payload that contradicts itself: a success
-that also carries an error, or `isSuccess` given twice. A malformed payload
-throws `JsonException` rather than producing a plausible-looking result.
+that also carries an error, or `isSuccess`, `error`, or an error's `code` or
+`message` given twice. A malformed payload throws `JsonException` rather than
+producing a plausible-looking result.
 
 ## What is yours rather than ours
 

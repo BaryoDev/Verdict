@@ -26,6 +26,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   throw at run time. A `#pragma` also does not reach the publish-time trimmer;
   if you suppress, use `UnconditionalSuppressMessage` and only in an app that is
   not trimmed.
+- On net8.0 and later, a source-generated `JsonSerializerContext` that includes
+  a Verdict type no longer emits an `Exception` serializer, so the two IL2026
+  warnings for `Exception.TargetSite` are gone and a suppression added for them
+  can be removed. A net6.0 or net7.0 consumer gets the netstandard2.0 build and
+  still sees them. CI now fails on the first IL2026 in the Native AOT publish,
+  where it used to allow two.
 
 ### Fixed
 
@@ -33,6 +39,54 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   feed.** The code went on into log lines as `[{ErrorCode}]` and could forge a
   line. It now throws `JsonException` for a code containing a control character.
   The comment on `Error` that claimed the code throws on bad input is corrected.
+- **An `Error` serialised without the Verdict `Error` converter wrote its
+  exception.** `AddVerdictResultConverter()` registered no `Error` converter,
+  and an `Error` given to System.Text.Json with no Verdict options at all, as in
+  `Results.BadRequest(result.Error)`, never had one. For an exception that was
+  built and never thrown, the output carried the original message that
+  `FromException(ex, sanitize: true)` was meant to hide. For a thrown one,
+  serialisation failed on `TargetSite` with `NotSupportedException`, so a 400
+  became a 500. `AddVerdictResultConverter()` now registers the `Error`
+  converter like the other helpers, and `Error.Exception` is marked
+  `[JsonIgnore]` on the net8.0 and net10.0 builds. The netstandard2.0 build of
+  `Verdict` has no dependencies and cannot carry the attribute, so there a bare
+  `Error` still needs a Verdict converter registered. If you relied on
+  System.Text.Json writing `Exception` for a bare `Error`, read
+  `error.Exception` and write the parts you want yourself.
+
+  Code that calls `AddVerdictResultConverter()` sees four changes, all because
+  System.Text.Json uses the first converter registered for a type:
+  - A `JsonConverter<Error>` of your own added after it is no longer used, on
+    write or on read. Register your own `Error` converter before any Verdict
+    helper.
+  - `AddVerdictConverters(includeExceptionDetails: true)` called after it no
+    longer adds exception details to a bare `Error`. Call `AddVerdictConverters`
+    first.
+  - An `Error` property on another type is written as lower case `code` and
+    `message`, whatever the naming policy. It was `Code`, `Message` and
+    `Exception`.
+  - A bare `Error` is read through the converter, where it used to come back as
+    `default(Error)`.
+- **`ErrorJsonConverter` accepted an error code of any length.** The message is
+  cut to 4,096 characters, but a 5,000,000 character code was kept whole and
+  went into every log line and problem document built from the error. A code
+  longer than 256 characters now throws `JsonException`, and one over 1,536
+  bytes of JSON text is refused before it is decoded. A code set in source is
+  not limited, so a failure whose code is longer than 256 characters still
+  serialises and is rejected when read back. To migrate, shorten the code.
+- **A payload that said both success and error was read as a success**, and a
+  repeated `isSuccess` took the last value. `{"isSuccess":true,"value":1,"error":{...}}`,
+  `{"isSuccess":false,"error":{...},"isSuccess":true,"value":7}` and the
+  non-generic `{"isSuccess":true,"error":{...}}` all returned a success with the
+  error dropped. Each now throws `JsonException`, in `ResultJsonConverter<T>` and
+  `ResultNonGenericJsonConverter`. A repeated `error`, and a repeated `code` or
+  `message` inside an error, also took the last one and now throw too,
+  including for an `Error` read on its own. A repeated `value` still takes the
+  last one, and a failure that also carries a `value` is still a failure.
+  Nothing Verdict has written since `Verdict.Json` first shipped in 2.2.0 is
+  affected. To migrate, a producer that writes an `error` object beside a
+  success has to leave it out, and one that writes `isSuccess`, `error`, `code`
+  or `message` twice has to write it once.
 
 ### Documentation
 
