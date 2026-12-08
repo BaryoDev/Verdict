@@ -361,23 +361,20 @@ public readonly struct ErrorCollection : IDisposable
 
     /// <summary>
     /// The error of a failure that is about to become a result holding one
-    /// error: the only error here, or default when there is none, as in
-    /// <c>default(MultiResult)</c>.
+    /// error: the first one, which is what <see cref="First"/> gives
+    /// <c>ToSingleResult()</c>, or default when there is none, as in
+    /// <c>default(MultiResult)</c>, where <see cref="First"/> throws.
     /// </summary>
-    /// <exception cref="ArgumentException">
-    /// There are several errors. Taking the first in silence would drop the rest.
-    /// </exception>
+    /// <remarks>
+    /// Does not throw for several errors. The reader is a conversion, and a
+    /// conversion that fails for two errors and works for one turns a
+    /// validation failure into an exception, which <c>Try</c> then reports as
+    /// unhandled.
+    /// </remarks>
     /// <exception cref="ObjectDisposedException">The collection has been disposed.</exception>
-    internal Error OnlyErrorOrDefault()
+    internal Error FirstOrDefault()
     {
         ThrowIfDisposed();
-
-        if (_count > 1)
-        {
-            throw new ArgumentException(
-                $"A MultiResult with {_count} errors cannot become a result that holds one error. " +
-                "Call ToSingleResult() to take the first error, or assign it to a MultiResult<object> to keep them all.");
-        }
 
         return _count == 0 ? default : _errors[0];
     }

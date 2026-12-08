@@ -310,6 +310,20 @@ public class RichResultImplicitConversionTests
     }
 
     [Fact]
+    public void AClassThatImplementsTheInterfaceIsLeftAlone()
+    {
+        var carrier = new ClassOutcome();
+
+        RichResult<object> direct = carrier;
+        RichResult<object> nested = Result<ClassOutcome>.Success(carrier);
+
+        Assert.True(direct.IsSuccess);
+        Assert.Same(carrier, direct.Value);
+        Assert.True(nested.IsSuccess);
+        Assert.Same(carrier, nested.Value);
+    }
+
+    [Fact]
     public void OrdinaryValuesAndTheExistingConversionsAreUntouched()
     {
         RichResult<object> text = "ready";
@@ -372,5 +386,16 @@ public class RichResultImplicitConversionTests
         public bool IsFailure => true;
 
         public Error Error => NotFound;
+    }
+
+    // Stands in for a class that carries the interface. Every result is a
+    // struct, and the check rules out a class instance first.
+    private sealed class ClassOutcome : IBoxedResult
+    {
+        public bool Succeeded => false;
+
+        public object? BoxedValue => null;
+
+        public Error RawError => NotFound;
     }
 }

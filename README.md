@@ -98,8 +98,10 @@ var text = doubled.Match(x => $"got {x}", e => $"failed: {e.Code}");
 A result assigned to a `Result<object>` is flattened, not wrapped in a success:
 a failed `Result<int>` stays a failure with the same error. A `RichResult` or a
 `MultiResult` goes the same way, through `IBoxedResult`, a public interface in
-the core package that every result struct implements. The interface is new, and
-as an addition to the public API it is a minor version. See
+the core package that every result struct implements. A `MultiResult` with
+several errors gives its first, as `ToSingleResult()` does. The interface is
+new, and as an addition to the public API it is a minor version. It is for the
+Verdict packages: implementing it in your own code is not supported. See
 [core.md](docs/packages/core.md).
 
 Async, with the fast path:

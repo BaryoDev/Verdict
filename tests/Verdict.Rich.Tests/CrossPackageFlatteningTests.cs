@@ -27,13 +27,17 @@ public class CrossPackageFlatteningTests
     }
 
     [Fact]
-    public void AMultiResultWithSeveralErrorsIsRefusedByARichResultOfObject()
+    public void AMultiResultWithSeveralErrorsGivesARichResultOfObjectItsFirstError()
     {
-        // A RichResult<object> holds one error, as a Result<object> does.
-        MultiResult<int> inner = MultiResult<int>.Failure(NotFound, TooLong);
+        // A RichResult<object> holds one error, as a Result<object> does, and
+        // takes the one ToSingleResult() takes.
+        MultiResult<int> inner = MultiResult<int>.Failure(TooLong, NotFound);
 
-        var thrown = Assert.Throws<ArgumentException>(() => { RichResult<object> outer = inner; });
-        Assert.Contains("ToSingleResult", thrown.Message);
+        RichResult<object> outer = inner;
+
+        Assert.True(outer.IsFailure);
+        Assert.Equal(inner.ToSingleResult().Error, outer.Error);
+        Assert.Equal(TooLong, outer.Error);
     }
 
     [Fact]

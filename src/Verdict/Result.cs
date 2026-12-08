@@ -99,7 +99,9 @@ public readonly struct Result<T> : IEquatable<Result<T>>, IBoxedResult
         // result is a struct, so the test for ValueType, which is the cheaper
         // one, rules out a class instance before the interface is looked for.
         // The interface is public, so this also takes a RichResult or a
-        // MultiResult, which this package cannot name.
+        // MultiResult, which this package cannot name. Nothing on this path
+        // throws for a failure that still has its errors, so Try<object> and
+        // an async method get the failure and not an exception.
         if (typeof(T) == typeof(object) && value is ValueType && value is IBoxedResult inner)
         {
             this = Flatten(inner);
@@ -137,15 +139,15 @@ public readonly struct Result<T> : IEquatable<Result<T>>, IBoxedResult
     /// <c>Result&lt;Result&lt;int&gt;&gt;</c>, to nest on purpose.
     /// <para>
     /// A <c>RichResult</c> loses its success messages and error metadata here, as
-    /// it does in its conversion to <see cref="Result{T}"/>. A <c>MultiResult</c>
-    /// with one error gives a failure with that error.
+    /// it does in its conversion to <see cref="Result{T}"/>. A failed
+    /// <c>MultiResult</c> gives a failure with its first error, as
+    /// <c>ToSingleResult()</c> does. Assign it to a
+    /// <c>MultiResult&lt;object&gt;</c> to keep them all.
     /// </para>
     /// </remarks>
-    /// <exception cref="ArgumentException">
+    /// <exception cref="ObjectDisposedException">
     /// <typeparamref name="T"/> is <see cref="object"/> and the value is a failed
-    /// <c>MultiResult</c> with several errors. Call <c>ToSingleResult()</c> to
-    /// take the first, or assign it to a <c>MultiResult&lt;object&gt;</c> to keep
-    /// them all.
+    /// <c>MultiResult</c> whose pooled errors were already released.
     /// </exception>
     public static Result<T> Success(T value) => new(value);
 

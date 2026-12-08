@@ -202,8 +202,10 @@ public class ResultImplicitConversionTests
     [Fact]
     public void AStructThatImplementsTheInterfaceIsFlattened()
     {
-        // IBoxedResult is public so that a package can flatten a result type it
-        // has no reference to. This struct stands in for one.
+        // IBoxedResult is public so that a Verdict package can flatten a result
+        // type it has no reference to. This struct stands in for such a type.
+        // Implementing the interface outside the Verdict packages is not
+        // supported.
         Result<object> failed = new Outcome(NotFound);
         Result<object> succeeded = new Outcome("ready");
 
@@ -273,10 +275,14 @@ public class ResultImplicitConversionTests
     {
         // The compiler also accepts a result for Result<ValueType>, by boxing.
         // The check is for T = object alone, so this one still wraps.
+        // The same goes for Result<IBoxedResult>.
         Result<ValueType> outer = Result<int>.Failure(NotFound);
+        Result<IBoxedResult> throughTheInterface = Result<int>.Failure(NotFound);
 
         Assert.True(outer.IsSuccess);
         Assert.IsType<Result<int>>(outer.Value);
+        Assert.True(throughTheInterface.IsSuccess);
+        Assert.IsType<Result<int>>(throughTheInterface.Value);
     }
 
     [Fact]

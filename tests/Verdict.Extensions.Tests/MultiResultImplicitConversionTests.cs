@@ -228,14 +228,31 @@ public class MultiResultImplicitConversionTests
     }
 
     [Fact]
-    public void AFailedMultiResultWithSeveralErrorsIsRefusedNotTrimmed()
+    public void AFailedMultiResultWithSeveralErrorsGivesWhatToSingleResultGives()
     {
-        // Taking the first error in silence would drop the rest, so this throws
-        // and names ToSingleResult().
-        MultiResult<int> inner = MultiResult<int>.Failure(NotFound, TooLong);
+        // One error or several, the outcome is a failure. A Result<object> holds
+        // one error, so it takes the first, as ToSingleResult() does.
+        MultiResult<int> inner = MultiResult<int>.Failure(NotFound, TooLong, TooOld);
 
-        var thrown = Assert.Throws<ArgumentException>(() => { Result<object> outer = inner; });
-        Assert.Contains("ToSingleResult", thrown.Message);
+        Result<object> outer = inner;
+
+        Assert.True(outer.IsFailure);
+        Assert.Equal(inner.ToSingleResult().Error, outer.Error);
+        Assert.Equal(NotFound, outer.Error);
+    }
+
+    [Fact]
+    public void TryOfObjectKeepsTheFirstErrorOfAMultiResult()
+    {
+        // Try catches every exception, so a throw here would come back as
+        // UNHANDLED_EXCEPTION and the errors would be gone.
+        var one = TryExtensions.Try<object>(() => MultiResult<int>.Failure(NotFound));
+        var several = TryExtensions.Try<object>(() => MultiResult<int>.Failure(NotFound, TooLong));
+
+        Assert.True(one.IsFailure);
+        Assert.Equal(NotFound, one.Error);
+        Assert.True(several.IsFailure);
+        Assert.Equal(NotFound, several.Error);
     }
 
     [Fact]
@@ -257,7 +274,11 @@ public class MultiResultImplicitConversionTests
         Assert.Equal(NotFound, failed.Error);
         Assert.True(succeeded.IsSuccess);
         Assert.Null(succeeded.Value);
-        Assert.Throws<ArgumentException>(() => { Result<object> several = MultiResult.Failure(NotFound, TooLong); });
+
+        Result<object> several = MultiResult.Failure(TooLong, NotFound);
+
+        Assert.True(several.IsFailure);
+        Assert.Equal(TooLong, several.Error);
     }
 
     [Fact]
@@ -362,6 +383,20 @@ public class MultiResultImplicitConversionTests
     }
 
     [Fact]
+    public void AClassThatImplementsTheInterfaceIsLeftAlone()
+    {
+        var carrier = new ClassOutcome();
+
+        MultiResult<object> direct = carrier;
+        MultiResult<object> nested = Result<ClassOutcome>.Success(carrier);
+
+        Assert.True(direct.IsSuccess);
+        Assert.Same(carrier, direct.Value);
+        Assert.True(nested.IsSuccess);
+        Assert.Same(carrier, nested.Value);
+    }
+
+    [Fact]
     public void OrdinaryValuesAndTheExistingConversionAreUntouched()
     {
         MultiResult<object> text = "ready";
@@ -381,5 +416,16 @@ public class MultiResultImplicitConversionTests
         public bool IsFailure => true;
 
         public Error Error => NotFound;
+    }
+
+    // Stands in for a class that carries the interface. Every result is a
+    // struct, and the check rules out a class instance first.
+    private sealed class ClassOutcome : IBoxedResult
+    {
+        public bool Succeeded => false;
+
+        public object? BoxedValue => null;
+
+        public Error RawError => NotFound;
     }
 }

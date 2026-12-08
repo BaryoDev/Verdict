@@ -119,6 +119,16 @@ public readonly struct MultiResult<T> : IBoxedResult, IBoxedMultiResult
     /// this, <c>MultiResult&lt;object&gt; outer = failedInner;</c> compiled to a
     /// success.
     /// </remarks>
+    /// <exception cref="InvalidOperationException">
+    /// <typeparamref name="T"/> is <see cref="object"/> and the value is a
+    /// default <see cref="Result"/>, <see cref="Result{T}"/> or <c>RichResult</c>,
+    /// or a failure with an empty code and message, whose <c>Error</c> throws.
+    /// </exception>
+    /// <exception cref="ObjectDisposedException">
+    /// <typeparamref name="T"/> is <see cref="object"/> and the value is a failed
+    /// <see cref="MultiResult"/> or <see cref="MultiResult{T}"/> whose pooled
+    /// errors were already released.
+    /// </exception>
     public static MultiResult<T> Success(T value) => new(value);
 
     // Only reached when T is object, so the casts are no-ops. Peels one layer
@@ -152,8 +162,9 @@ public readonly struct MultiResult<T> : IBoxedResult, IBoxedMultiResult
 
     object? IBoxedResult.BoxedValue => _value;
 
-    // What a reader that holds one error gets, such as Result<object>.
-    Error IBoxedResult.RawError => _errors.OnlyErrorOrDefault();
+    // What a reader that holds one error gets, such as Result<object>: the
+    // error ToSingleResult() takes.
+    Error IBoxedResult.RawError => _errors.FirstOrDefault();
 
     ErrorCollection IBoxedMultiResult.RawErrors => _errors;
 
@@ -369,8 +380,9 @@ public readonly struct MultiResult : IBoxedResult, IBoxedMultiResult
     // A MultiResult carries no value, so flattened it is a success holding null.
     object? IBoxedResult.BoxedValue => null;
 
-    // What a reader that holds one error gets, such as Result<object>.
-    Error IBoxedResult.RawError => _errors.OnlyErrorOrDefault();
+    // What a reader that holds one error gets, such as Result<object>: the
+    // error ToSingleResult() takes.
+    Error IBoxedResult.RawError => _errors.FirstOrDefault();
 
     ErrorCollection IBoxedMultiResult.RawErrors => _errors;
 

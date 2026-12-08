@@ -39,9 +39,9 @@ drops the metadata.
 in a success: a failed one gives a failure with the same error, a successful one
 gives a success holding its value, and a rich result keeps its success messages
 and error metadata. A `MultiResult` is in a package this one has no reference
-to, and is found through `IBoxedResult` in the core package: with one error it
-gives a failure with that error, and with several it throws `ArgumentException`,
-because a `RichResult<object>` holds one. Call `ToSingleResult()` first.
+to, and is found through `IBoxedResult` in the core package: a failed one gives
+a failure with its first error, which is what `ToSingleResult()` gives, because
+a `RichResult<object>` holds one.
 
 A `RichResult` handed to a plain `Result<object>` or to a `MultiResult<object>`
 is flattened as well. Its success messages and error metadata are dropped

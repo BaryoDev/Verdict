@@ -99,13 +99,13 @@ public readonly struct RichResult<T> : IBoxedResult, IBoxedRichResult
     /// its success messages and error metadata. A result is any struct that
     /// implements <see cref="IBoxedResult"/>, which covers <see cref="Result"/>,
     /// <see cref="Result{T}"/> and the <c>MultiResult</c> types of
-    /// Verdict.Extensions. Without this,
+    /// Verdict.Extensions. A failed <c>MultiResult</c> gives a failure with its
+    /// first error, as <c>ToSingleResult()</c> does. Without this,
     /// <c>RichResult&lt;object&gt; outer = failedInner;</c> compiled to a success.
     /// </remarks>
-    /// <exception cref="ArgumentException">
+    /// <exception cref="ObjectDisposedException">
     /// <typeparamref name="T"/> is <see cref="object"/> and the value is a failed
-    /// <c>MultiResult</c> with several errors, which one error cannot carry. Call
-    /// <c>ToSingleResult()</c> first.
+    /// <c>MultiResult</c> whose pooled errors were already released.
     /// </exception>
     public static RichResult<T> Success(T value) => new(value);
 
@@ -133,7 +133,7 @@ public readonly struct RichResult<T> : IBoxedResult, IBoxedRichResult
             if (!layer.Succeeded)
             {
                 // RawError, so a default result stays the invalid failure it
-                // is. It throws for a multi-result with several errors.
+                // is. A multi-result gives its first error.
                 return new(Result<T>.Failure(layer.RawError), successes, errorMetadata);
             }
 

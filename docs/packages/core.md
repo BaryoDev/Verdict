@@ -49,27 +49,30 @@ knows pays nothing, and shared generic code pays one type compare.
 `RichResult` and `MultiResult` live in packages this one has no reference to.
 It finds them through `IBoxedResult`, a public interface here that all six
 result structs implement. A `Result<object>` holds a value or one `Error`, so
-what it cannot hold is dropped or refused:
+what it cannot hold is dropped:
 
 | `inner` | `outer` |
 |---|---|
 | a failed `RichResult` or `RichResult<T>` | a failure with the same `Error`, without the error metadata |
 | a successful `RichResult<T>` | a success holding the inner value, without the success messages |
 | a failed `MultiResult` or `MultiResult<T>` with one error | a failure with that `Error` |
-| a failed `MultiResult` or `MultiResult<T>` with several errors | throws `ArgumentException` |
+| a failed `MultiResult` or `MultiResult<T>` with several errors | a failure with the first `Error`, which is what `ToSingleResult()` gives |
+| a `MultiResult` after `DisposeErrors()` | throws `ObjectDisposedException` |
 
-For several errors, call `ToSingleResult()` to take the first, or assign to a
-`MultiResult<object>` to keep them all. The metadata of a `RichResult` is kept
-by a `RichResult<object>`.
+One error or several, the outcome is a failure, so `Try<object>` and an endpoint
+typed `Result<object>` never see an exception for it. Assign to a
+`MultiResult<object>` to keep every error. The metadata of a `RichResult` is
+kept by a `RichResult<object>`.
 
 `IBoxedResult` has three members, implemented explicitly on the structs:
 `Succeeded`, `BoxedValue` and `RawError`. They read one layer of a result.
 Reading a result through the interface boxes it, so ordinary code should use
-`IsSuccess`, `Value` and `Error`. A struct of your own that implements
-`IBoxedResult` is flattened the same way. A class is not, because the check
-rules out a class instance before it looks for the interface. The interface was
-added after 3.0.1, as a minor version: Verdict, Verdict.Rich and
-Verdict.Extensions all need to be on a version that has it.
+`IsSuccess`, `Value` and `Error`. The interface is for the Verdict packages.
+Implementing it in your own code is not supported: the packages trust what an
+implementation reports, and members can be added in a later version. It is
+marked `EditorBrowsable(Never)` for that reason. The interface was added after
+3.0.1, as a minor version: Verdict, Verdict.Rich and Verdict.Extensions all need
+to be on a version that has it.
 
 ## What it costs
 

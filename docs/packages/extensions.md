@@ -75,9 +75,10 @@ one has no reference to, and is found through `IBoxedResult` in the core
 package: it is flattened too, and its metadata is dropped.
 
 The other way round, a `MultiResult` handed to a `Result<object>` or a
-`RichResult<object>` meets a result that holds one error. With one error it
-gives a failure with that error. With several it throws `ArgumentException`, so
-call `ToSingleResult()` to take the first.
+`RichResult<object>` meets a result that holds one error. It gives a failure
+with its first error, which is what `ToSingleResult()` gives, whether it holds
+one error or several. `Try<object>` goes the same way, so a validation failure
+with two errors is not reported as `UNHANDLED_EXCEPTION`.
 
 Three inputs throw at the assignment to a `MultiResult<object>`, where 3.0.1
 gave a success holding the boxed result:

@@ -17,10 +17,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   it, and `Result<object>`, `RichResult<object>` and `MultiResult<object>` test
   a boxed value for it. That is how a package flattens a result type from a
   package it has no reference to (see Fixed). It has three members, implemented
-  explicitly on the structs: `Succeeded`, `BoxedValue` and `RawError`. A struct
-  of your own that implements it is flattened too. A class is not. This adds to
-  the public API of Verdict, Verdict.Rich and Verdict.Extensions and removes
-  nothing, so it is a minor version.
+  explicitly on the structs: `Succeeded`, `BoxedValue` and `RawError`. It is
+  for the Verdict packages. Implementing it in your own code is not supported,
+  and it is marked `EditorBrowsable(Never)`. This adds to the public API of
+  Verdict, Verdict.Rich and Verdict.Extensions and removes nothing, so it is a
+  minor version.
 
 ### Changed
 
@@ -72,12 +73,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
      `Result<object>` and `RichResult<object>` do not throw for those. They
      carry the invalid failure through, and its `Error` throws when it is read.
      A `MultiResult` whose pooled errors were already released throws
-     `ObjectDisposedException` in all three, as `Map` and `Bind` do. A failed
-     `MultiResult` with several errors throws `ArgumentException` when assigned
-     to `Result<object>` or `RichResult<object>`, which hold one error. Call
-     `ToSingleResult()` to take the first, or assign it to a
-     `MultiResult<object>` to keep them all. Convert before calling
-     `DisposeErrors()`, and build failures with a code or a message.
+     `ObjectDisposedException` in all three, as `Map` and `Bind` do. Convert
+     before calling `DisposeErrors()`, and build failures with a code or a
+     message.
 
 ### Fixed
 
@@ -108,13 +106,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `RichResult` assigned to `MultiResult<object>` became a success too, and the
   target package could not name the source type to stop it. They are flattened
   through the new `IBoxedResult` (see Added). What the target cannot hold is
-  dropped or refused. A `RichResult` loses its success messages and error
-  metadata outside a `RichResult<object>`, as it does in its conversion to
-  `Result<T>`. A `MultiResult` with one error gives a failure with that error,
-  and one with several throws `ArgumentException` outside a
-  `MultiResult<object>` and names `ToSingleResult()`. Verdict, Verdict.Rich and
-  Verdict.Extensions all need to be on this version: a 3.0.1 Verdict.Rich or
-  Verdict.Extensions next to the new core is still wrapped.
+  dropped. A `RichResult` loses its success messages and error metadata outside
+  a `RichResult<object>`, as it does in its conversion to `Result<T>`. A failed
+  `MultiResult` gives a failure with its first error outside a
+  `MultiResult<object>`, as `ToSingleResult()` does, whether it holds one error
+  or several, so `Try<object>` and an endpoint typed `Result<object>` get the
+  failure and never an exception for it. Assign it to a `MultiResult<object>`
+  to keep every error. Verdict, Verdict.Rich and Verdict.Extensions all need to
+  be on this version: a 3.0.1 Verdict.Rich or Verdict.Extensions next to the
+  new core is still wrapped.
 
 ### Documentation
 
