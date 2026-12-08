@@ -38,7 +38,10 @@ flattened, not wrapped in a success.
 `async Task<Result<object>> Handle() => await GetOrder(id);` all go the same way.
 A `List<Result<int>>` is an ordinary value and is left alone.
 
-Every value type, and every call where the JIT knows `T`, pays nothing. Shared
+Only `T = object` pays: one type test for a class instance, two for a boxed
+value type, and the same again in `RichResult<object>`. `MultiResult<object>`
+pays one test for a class instance and more for a boxed value type (a method
+call and five tests). Every other `T` the JIT knows pays nothing, and shared
 generic code pays one type compare. `Result<Result<int>>`
 still nests, because there you named the inner type. `RichResult` and
 `MultiResult` live in other packages and this one cannot see them: assigned to a

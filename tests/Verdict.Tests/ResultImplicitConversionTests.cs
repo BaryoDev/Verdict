@@ -227,8 +227,7 @@ public class ResultImplicitConversionTests
     public void OnlyObjectIsChecked()
     {
         // The compiler also accepts a result for Result<ValueType>, by boxing.
-        // The check is for T = object alone, so every other T costs nothing,
-        // and this one still wraps.
+        // The check is for T = object alone, so this one still wraps.
         Result<ValueType> outer = Result<int>.Failure(NotFound);
 
         Assert.True(outer.IsSuccess);

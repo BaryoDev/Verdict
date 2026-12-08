@@ -80,10 +80,12 @@ public readonly struct MultiResult<T> : IBoxedMultiResult
     private MultiResult(T value)
     {
         // typeof(T) == typeof(object) is a constant to the JIT wherever it knows
-        // T, and one type-handle compare in shared generic code. The work for
-        // object is in a method of its own so that this constructor stays
-        // small enough for the JIT to inline into callers on other types.
-        if (typeof(T) == typeof(object) && !IsOrdinary(ref value))
+        // T, and one type-handle compare in shared generic code. Every result
+        // is a struct, so a class instance and null stop at the test for
+        // ValueType and pay nothing else. The rest of the work for object is in
+        // a method of its own so that this constructor stays small enough for
+        // the JIT to inline into callers on other types.
+        if (typeof(T) == typeof(object) && value is ValueType && !IsOrdinary(ref value))
         {
             this = Flatten(value);
             return;
@@ -94,13 +96,14 @@ public readonly struct MultiResult<T> : IBoxedMultiResult
         _isSuccess = true;
     }
 
-    // Only reached when T is object. False when the value is a failed result or
-    // a multi-result, which Flatten takes. A successful plain result is
-    // replaced by its value, which Result<T>.Success has already taken out.
-    // The tests are here and not inside Flatten so that an ordinary object pays
-    // for nothing else. ValueOrDefault, because Value would bring its throw
-    // along. Every result is a struct, so the cheaper test for ValueType rules
-    // out a class instance before the interface is looked for.
+    // Only reached when T is object and the value is a boxed struct. False when
+    // the value is a failed result or a multi-result, which Flatten takes. A
+    // successful plain result is replaced by its value, which Result<T>.Success
+    // has already taken out. The tests are here and not inside Flatten so that
+    // a boxed struct that is no result pays for nothing else. ValueOrDefault,
+    // because Value would bring its throw along. The value a plain result held
+    // can be a class instance, which the test for ValueType rules out before
+    // the interface is looked for.
     private static bool IsOrdinary(ref T value)
     {
         var single = Result<T>.Success(value);
@@ -139,11 +142,12 @@ public readonly struct MultiResult<T> : IBoxedMultiResult
     {
         if (value is IBoxedMultiResult multi)
         {
-            // Detach, as Map and Bind do, so the two results never share a
-            // rented array. Forward, so default(MultiResult<T>) passes through
-            // as it does there.
+            // The constructor flattens whatever a successful one held. Detach,
+            // as Map and Bind do, so the two results never share a rented
+            // array. Forward, so default(MultiResult<T>) passes through as it
+            // does there.
             return multi.Succeeded
-                ? Flatten((T)multi.BoxedValue!)
+                ? new((T)multi.BoxedValue!)
                 : Forward(multi.RawErrors.Detach());
         }
 
@@ -156,10 +160,9 @@ public readonly struct MultiResult<T> : IBoxedMultiResult
             return Failure(single.Error);
         }
 
-        // A multi-result nested by type, as in Result<MultiResult<int>>.
-        return single.Value is IBoxedMultiResult
-            ? Flatten(single.Value)
-            : new(single.Value);
+        // The constructor takes a multi-result nested by type, as in
+        // Result<MultiResult<int>>.
+        return new(single.Value);
     }
 
     bool IBoxedMultiResult.Succeeded => _isSuccess;
