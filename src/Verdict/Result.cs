@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 
 namespace Verdict;
 
@@ -13,7 +14,7 @@ namespace Verdict;
 /// </para>
 /// </summary>
 /// <typeparam name="T">The type of the success value.</typeparam>
-public readonly struct Result<T> : IEquatable<Result<T>>
+public readonly struct Result<T> : IEquatable<Result<T>>, IBoxedResult
 {
     private readonly T _value;
     private readonly Error _error;
@@ -109,7 +110,47 @@ public readonly struct Result<T> : IEquatable<Result<T>>
     /// <summary>
     /// Creates a successful result with the specified value.
     /// </summary>
-    public static Result<T> Success(T value) => new(value);
+    /// <remarks>
+    /// When <typeparamref name="T"/> is <see cref="object"/> and the value is itself
+    /// a <see cref="Result"/> or a <see cref="Result{T}"/>, the value is flattened
+    /// and not wrapped: a failed result gives a failure with the same error, and a
+    /// successful one gives a success holding its value (null for a
+    /// <see cref="Result"/>, which has none). Without this,
+    /// <c>Result&lt;object&gt; outer = failedInner;</c> compiled to a success,
+    /// because the compiler boxes the inner result and picks the conversion from
+    /// <typeparamref name="T"/>. Name the inner type, as in
+    /// <c>Result&lt;Result&lt;int&gt;&gt;</c>, to nest on purpose.
+    /// </remarks>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Result<T> Success(T value)
+    {
+        // typeof(T) == typeof(object) is a constant to the JIT wherever it knows
+        // T, so Result<int> and Result<string> compile to what they did before.
+        // Shared reference-type code pays one type-handle compare. Only T = object
+        // reaches the interface test, on a value that is already boxed. Inlining
+        // is asked for because the method is no longer small enough to be inlined
+        // unasked.
+        if (typeof(T) == typeof(object) && value is IBoxedResult inner)
+        {
+            return Flatten(inner);
+        }
+
+        return new(value);
+    }
+
+    // Only reached when T is object, so the cast is a no-op. Goes back through
+    // Success so a result nested by type, Result<Result<int>>, is flattened all
+    // the way down.
+    private static Result<T> Flatten(IBoxedResult inner) =>
+        inner.Succeeded
+            ? Success((T)inner.BoxedValue!)
+            : new(inner.RawError);
+
+    bool IBoxedResult.Succeeded => _isSuccess;
+
+    object? IBoxedResult.BoxedValue => _value;
+
+    Error IBoxedResult.RawError => _error;
 
     /// <summary>
     /// Creates a failed result with the specified error.

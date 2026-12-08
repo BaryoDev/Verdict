@@ -95,6 +95,10 @@ var doubled = Parse("21").Map(x => x * 2);          // Result<int>
 var text = doubled.Match(x => $"got {x}", e => $"failed: {e.Code}");
 ```
 
+A result assigned to a `Result<object>` is flattened, not wrapped in a success:
+a failed `Result<int>` stays a failure with the same error. See
+[core.md](docs/packages/core.md).
+
 Async, with the fast path:
 
 ```csharp

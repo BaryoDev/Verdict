@@ -9,7 +9,7 @@ namespace Verdict.Rich;
 /// This is an immutable struct where metadata is stored directly within the struct itself,
 /// eliminating the need for external storage and preventing memory leaks.
 /// </summary>
-public readonly struct RichResult
+public readonly struct RichResult : IBoxedRichResult
 {
     private readonly Result _result;
     private readonly ImmutableList<SuccessInfo>? _successes;
@@ -149,6 +149,12 @@ public readonly struct RichResult
     /// Implicitly converts an error to a failed RichResult.
     /// </summary>
     public static implicit operator RichResult(Error error) => Failure(error);
+
+    object IBoxedRichResult.BoxedResult => _result;
+
+    ImmutableList<SuccessInfo>? IBoxedRichResult.RawSuccesses => _successes;
+
+    ImmutableDictionary<string, object>? IBoxedRichResult.RawErrorMetadata => _errorMetadata;
 
     /// <summary>
     /// Returns a string representation of the result.

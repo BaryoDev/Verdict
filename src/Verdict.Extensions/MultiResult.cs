@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.CompilerServices;
 
 namespace Verdict.Extensions;
 
@@ -9,7 +10,7 @@ namespace Verdict.Extensions;
 /// to return the array to the pool. Do not use 'using' statement as structs are copied by value.
 /// </summary>
 /// <typeparam name="T">The type of the success value.</typeparam>
-public readonly struct MultiResult<T>
+public readonly struct MultiResult<T> : IBoxedMultiResult
 {
     private readonly T _value;
     private readonly ErrorCollection _errors;
@@ -94,7 +95,60 @@ public readonly struct MultiResult<T>
     /// <summary>
     /// Creates a successful result with the specified value.
     /// </summary>
-    public static MultiResult<T> Success(T value) => new(value);
+    /// <remarks>
+    /// When <typeparamref name="T"/> is <see cref="object"/> and the value is itself
+    /// a <see cref="Result"/>, <see cref="Result{T}"/>, <see cref="MultiResult"/> or
+    /// <see cref="MultiResult{T}"/>, the value is flattened and not wrapped: a
+    /// failed result gives a failure with every error it held, and a successful
+    /// one gives a success holding its value. Without this,
+    /// <c>MultiResult&lt;object&gt; outer = failedInner;</c> compiled to a success.
+    /// </remarks>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static MultiResult<T> Success(T value)
+    {
+        // A constant to the JIT for a value-type T, one type-handle compare in
+        // shared reference-type code. Every T but object takes the second line.
+        if (typeof(T) == typeof(object))
+        {
+            return Flatten(value);
+        }
+
+        return new(value);
+    }
+
+    // Only reached when T is object, so the casts are no-ops.
+    private static MultiResult<T> Flatten(T value)
+    {
+        if (value is IBoxedMultiResult multi)
+        {
+            // Detach, as Map and Bind do, so the two results never share a
+            // rented array. Forward, so default(MultiResult<T>) passes through
+            // as it does there.
+            return multi.Succeeded
+                ? Flatten((T)multi.BoxedValue!)
+                : Forward(multi.RawErrors.Detach());
+        }
+
+        // Result<T>.Success flattens a plain result. A default one makes Error
+        // throw here, as it does in the conversion from Result<T>.
+        var single = Result<T>.Success(value);
+
+        if (single.IsFailure)
+        {
+            return Failure(single.Error);
+        }
+
+        // A multi-result nested by type, as in Result<MultiResult<int>>.
+        return single.Value is IBoxedMultiResult
+            ? Flatten(single.Value)
+            : new(single.Value);
+    }
+
+    bool IBoxedMultiResult.Succeeded => _isSuccess;
+
+    object? IBoxedMultiResult.BoxedValue => _value;
+
+    ErrorCollection IBoxedMultiResult.RawErrors => _errors;
 
     /// <summary>
     /// Creates a failed result with a single error.
@@ -205,7 +259,7 @@ public readonly struct MultiResult<T>
 /// IMPORTANT: If the result contains pooled errors (from Create(IEnumerable)), call DisposeErrors() when done
 /// to return the array to the pool. Do not use 'using' statement as structs are copied by value.
 /// </summary>
-public readonly struct MultiResult
+public readonly struct MultiResult : IBoxedMultiResult
 {
     private readonly ErrorCollection _errors;
     private readonly bool _isSuccess;
@@ -302,6 +356,14 @@ public readonly struct MultiResult
     /// Implicitly converts an error to a failed multi-result.
     /// </summary>
     public static implicit operator MultiResult(Error error) => Failure(error);
+
+    bool IBoxedMultiResult.Succeeded => _isSuccess;
+
+    // A MultiResult carries no value, so flattened into MultiResult<object> it
+    // is a success holding null.
+    object? IBoxedMultiResult.BoxedValue => null;
+
+    ErrorCollection IBoxedMultiResult.RawErrors => _errors;
 
     /// <summary>
     /// Implicitly converts a Result to a MultiResult.

@@ -21,6 +21,29 @@ Result<Order> Load(int id) =>
         : new Error("NOT_FOUND", $"no order {id}");    // implicit from Error
 ```
 
+### A result handed to `Result<object>`
+
+The compiler accepts `Result<object> outer = inner;` for any `Result<T>` or
+`Result`: it boxes `inner` and uses the conversion from `T`. The result is
+flattened, not wrapped in a success.
+
+| `inner` | `outer` |
+|---|---|
+| a failed `Result<T>` or `Result` | a failure with the same `Error` |
+| a successful `Result<T>` | a success holding the inner value |
+| a successful `Result` | a success holding `null`, because there is no value |
+| `default(Result<T>)` | the same invalid failure, whose `Error` throws |
+
+`Result<object>.Success(inner)`, an `object` variable that holds a result, and
+`async Task<Result<object>> Handle() => await GetOrder(id);` all go the same way.
+A `List<Result<int>>` is an ordinary value and is left alone.
+
+Only `T = object` is checked, so every other `T` pays nothing. `Result<Result<int>>`
+still nests, because there you named the inner type. `RichResult` and
+`MultiResult` live in other packages and this one cannot see them: assigned to a
+`Result<object>` they are still wrapped, so convert them first
+(`Result<int> plain = rich;` or `multi.ToSingleResult()`).
+
 ## What it costs
 
 Measured with `GC.GetAllocatedBytesForCurrentThread`, 10,000 iterations, Release,

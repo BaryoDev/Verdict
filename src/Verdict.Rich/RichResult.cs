@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Runtime.CompilerServices;
 
 namespace Verdict.Rich;
 
@@ -10,7 +11,7 @@ namespace Verdict.Rich;
 /// eliminating the need for external storage and preventing memory leaks.
 /// </summary>
 /// <typeparam name="T">The type of the success value.</typeparam>
-public readonly struct RichResult<T>
+public readonly struct RichResult<T> : IBoxedRichResult
 {
     private readonly Result<T> _result;
     private readonly ImmutableList<SuccessInfo>? _successes;
@@ -69,8 +70,66 @@ public readonly struct RichResult<T>
     /// <summary>
     /// Creates a successful result with the specified value.
     /// </summary>
-    public static RichResult<T> Success(T value) => 
-        new(Result<T>.Success(value));
+    /// <remarks>
+    /// When <typeparamref name="T"/> is <see cref="object"/> and the value is itself
+    /// a <see cref="Result"/>, <see cref="Result{T}"/>, <see cref="RichResult"/> or
+    /// <see cref="RichResult{T}"/>, the value is flattened and not wrapped: a
+    /// failed result gives a failure with the same error, a successful one gives
+    /// a success holding its value, and a rich result keeps its success messages
+    /// and error metadata. Without this,
+    /// <c>RichResult&lt;object&gt; outer = failedInner;</c> compiled to a success.
+    /// </remarks>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static RichResult<T> Success(T value)
+    {
+        // A constant to the JIT for a value-type T, one type-handle compare in
+        // shared reference-type code. Every T but object takes the second line.
+        if (typeof(T) == typeof(object))
+        {
+            return Flatten(value);
+        }
+
+        return new(Result<T>.Success(value));
+    }
+
+    // Only reached when T is object, so the casts are no-ops. Result<T>.Success
+    // flattens a plain result. This peels the rich layers it cannot see, outermost
+    // first, and keeps the metadata of each.
+    private static RichResult<T> Flatten(T value)
+    {
+        object? current = value;
+        ImmutableList<SuccessInfo>? successes = null;
+        ImmutableDictionary<string, object>? errorMetadata = null;
+
+        while (true)
+        {
+            if (current is IBoxedRichResult rich)
+            {
+                successes = successes is null || rich.RawSuccesses is null
+                    ? successes ?? rich.RawSuccesses
+                    : successes.AddRange(rich.RawSuccesses);
+                errorMetadata = rich.RawErrorMetadata ?? errorMetadata;
+                current = rich.BoxedResult;
+            }
+
+            var result = Result<T>.Success((T)current!);
+
+            if (result.IsSuccess && result.Value is IBoxedRichResult)
+            {
+                // A rich result nested by type, as in Result<RichResult<int>>.
+                current = result.Value;
+                continue;
+            }
+
+            return new(result, successes, errorMetadata);
+        }
+    }
+
+    object IBoxedRichResult.BoxedResult => _result;
+
+    ImmutableList<SuccessInfo>? IBoxedRichResult.RawSuccesses => _successes;
+
+    ImmutableDictionary<string, object>? IBoxedRichResult.RawErrorMetadata => _errorMetadata;
 
     /// <summary>
     /// Creates a failed result with the specified error.

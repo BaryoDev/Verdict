@@ -64,6 +64,15 @@ Calling a combinator on a result whose errors you already released throws
 `ObjectDisposedException`, which is the same rule as reading them. `ErrorsDisposed`
 answers that without throwing, and anything rendering a failure can ask first.
 
+## A result handed to `MultiResult<object>`
+
+`MultiResult<object> outer = inner;` compiles for any result, by boxing. A
+`Result`, `Result<T>`, `MultiResult` or `MultiResult<T>` is flattened, not wrapped
+in a success: a failed one gives a failure with every error it held, and a
+successful one gives a success holding its value. Pooled errors are copied, as
+`Map` does, so each result owns its storage. A `RichResult` is in a package this
+one cannot see and is still wrapped, so convert it to `Result<T>` first.
+
 ## What it costs
 
 | Operation | Bytes |
