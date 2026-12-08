@@ -40,3 +40,8 @@ in a success: a failed one gives a failure with the same error, a successful one
 gives a success holding its value, and a rich result keeps its success messages
 and error metadata. A `MultiResult` is in a package this one cannot see and is
 still wrapped, so call `ToSingleResult()` first.
+
+The core package cannot see a rich result either, so a `Result<object>` built
+from one still wraps it. That wrapped value is flattened as soon as the
+`Result<object>` becomes a `RichResult<object>`: by assignment, `AsRich()`,
+`WithSuccess` or `WithErrorMetadata`.

@@ -165,6 +165,38 @@ public class MultiResultImplicitConversionTests
     }
 
     [Fact]
+    public void AFailureWithAnEmptyCodeAndMessageThrowsTheSameWay()
+    {
+        // Error cannot tell this from a default result, so the conversion from
+        // Result<T> has always thrown for it too.
+        var sameT = Record.Exception(() => { MultiResult<int> m = Result<int>.Failure("", ""); });
+        var toObject = Record.Exception(() => { MultiResult<object> m = Result<int>.Failure("", ""); });
+
+        Assert.IsType<InvalidOperationException>(sameT);
+        Assert.IsType<InvalidOperationException>(toObject);
+    }
+
+    [Fact]
+    public void AMultiResultWhoseErrorsWereReleasedThrowsAsMapDoes()
+    {
+        var errors = new List<Error>();
+        for (var i = 0; i <= ErrorCollection.PoolingThreshold; i++)
+        {
+            errors.Add(new Error("E" + i, "error " + i));
+        }
+
+        MultiResult<int> inner = MultiResult<int>.Failure(ErrorCollection.Create(errors));
+        inner.DisposeErrors();
+
+        // There is nothing left to copy. Map, Bind and Match throw here as well.
+        var mapped = Record.Exception(() => inner.Map(x => (object)x));
+        var toObject = Record.Exception(() => { MultiResult<object> m = inner; });
+
+        Assert.IsType<ObjectDisposedException>(mapped);
+        Assert.IsType<ObjectDisposedException>(toObject);
+    }
+
+    [Fact]
     public void TryAndMapToObjectFlattenToo()
     {
         Result<int> failed = Result<int>.Failure(NotFound);

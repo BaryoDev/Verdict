@@ -8,7 +8,8 @@ namespace Verdict.Tests;
 /// <summary>
 /// A result handed to <c>Result&lt;object&gt;</c> used to be boxed and wrapped in a
 /// success, because the compiler picks the conversion from <c>T</c>. A failed
-/// lookup then read as a success and an endpoint answered 200.
+/// lookup then read as a success, and an endpoint took the success path with
+/// the failed result as its body.
 /// </summary>
 public class ResultImplicitConversionTests
 {

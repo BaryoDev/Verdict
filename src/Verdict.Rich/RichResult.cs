@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
-using System.Runtime.CompilerServices;
 
 namespace Verdict.Rich;
 
@@ -56,11 +55,36 @@ public readonly struct RichResult<T> : IBoxedRichResult
     public IReadOnlyDictionary<string, object> ErrorMetadata => 
         _errorMetadata ?? (IReadOnlyDictionary<string, object>)ImmutableDictionary<string, object>.Empty;
 
-    // Private constructor
+    // Used by Success and by the conversion from Result<T>, the two places a
+    // value comes in from outside.
+    private RichResult(Result<T> result)
+    {
+        // Result<T>.Success has already flattened a plain result when T is
+        // object. What it cannot see is a rich one, which it leaves as the
+        // value. typeof(T) == typeof(object) is a constant to the JIT wherever
+        // it knows T, and one type-handle compare in shared generic code. The
+        // type test is written here and not inside Flatten so that an ordinary
+        // object never pays for the call. ValueOrDefault is null for a failure,
+        // and Value would bring its throw into every caller. Every result is a
+        // struct, so the cheaper test for ValueType rules out a class instance
+        // before the interface is looked for.
+        if (typeof(T) == typeof(object) && result.ValueOrDefault is ValueType and IBoxedRichResult)
+        {
+            this = Flatten(result.ValueOrDefault!);
+            return;
+        }
+
+        _result = result;
+        _successes = null;
+        _errorMetadata = null;
+    }
+
+    // Stores what it is given. No defaults, so that a call with one argument
+    // can only mean the constructor above.
     private RichResult(
         Result<T> result,
-        ImmutableList<SuccessInfo>? successes = null,
-        ImmutableDictionary<string, object>? errorMetadata = null)
+        ImmutableList<SuccessInfo>? successes,
+        ImmutableDictionary<string, object>? errorMetadata)
     {
         _result = result;
         _successes = successes;
@@ -79,22 +103,12 @@ public readonly struct RichResult<T> : IBoxedRichResult
     /// and error metadata. Without this,
     /// <c>RichResult&lt;object&gt; outer = failedInner;</c> compiled to a success.
     /// </remarks>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static RichResult<T> Success(T value)
-    {
-        // A constant to the JIT for a value-type T, one type-handle compare in
-        // shared reference-type code. Every T but object takes the second line.
-        if (typeof(T) == typeof(object))
-        {
-            return Flatten(value);
-        }
+    public static RichResult<T> Success(T value) => 
+        new(Result<T>.Success(value));
 
-        return new(Result<T>.Success(value));
-    }
-
-    // Only reached when T is object, so the casts are no-ops. Result<T>.Success
-    // flattens a plain result. This peels the rich layers it cannot see, outermost
-    // first, and keeps the metadata of each.
+    // Only reached when T is object, so the casts are no-ops. Peels the rich
+    // layers Result<T>.Success cannot see, outermost first, and keeps the
+    // metadata of each.
     private static RichResult<T> Flatten(T value)
     {
         object? current = value;
@@ -108,7 +122,9 @@ public readonly struct RichResult<T> : IBoxedRichResult
                 successes = successes is null || rich.RawSuccesses is null
                     ? successes ?? rich.RawSuccesses
                     : successes.AddRange(rich.RawSuccesses);
-                errorMetadata = rich.RawErrorMetadata ?? errorMetadata;
+                // Only a failure carries error metadata, and the loop ends at
+                // the first failure, so no earlier layer can have set this.
+                errorMetadata = rich.RawErrorMetadata;
                 current = rich.BoxedResult;
             }
 
@@ -135,13 +151,13 @@ public readonly struct RichResult<T> : IBoxedRichResult
     /// Creates a failed result with the specified error.
     /// </summary>
     public static RichResult<T> Failure(Error error) => 
-        new(Result<T>.Failure(error));
+        new(Result<T>.Failure(error), null, null);
 
     /// <summary>
     /// Creates a failed result with the specified error code and message.
     /// </summary>
     public static RichResult<T> Failure(string code, string message) => 
-        new(Result<T>.Failure(code, message));
+        new(Result<T>.Failure(code, message), null, null);
 
     /// <summary>
     /// Adds a success message to the result.
@@ -219,6 +235,11 @@ public readonly struct RichResult<T> : IBoxedRichResult
     /// <summary>
     /// Implicitly converts a Result to a RichResult.
     /// </summary>
+    /// <remarks>
+    /// A <c>Result&lt;object&gt;</c> can hold a boxed rich result, because the
+    /// core package cannot see this one. That value is flattened here as
+    /// <see cref="Success(T)"/> flattens it.
+    /// </remarks>
     public static implicit operator RichResult<T>(Result<T> result) => new(result);
 
     /// <summary>

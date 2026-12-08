@@ -38,7 +38,8 @@ flattened, not wrapped in a success.
 `async Task<Result<object>> Handle() => await GetOrder(id);` all go the same way.
 A `List<Result<int>>` is an ordinary value and is left alone.
 
-Only `T = object` is checked, so every other `T` pays nothing. `Result<Result<int>>`
+Every value type, and every call where the JIT knows `T`, pays nothing. Shared
+generic code pays one type compare. `Result<Result<int>>`
 still nests, because there you named the inner type. `RichResult` and
 `MultiResult` live in other packages and this one cannot see them: assigned to a
 `Result<object>` they are still wrapped, so convert them first

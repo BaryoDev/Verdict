@@ -147,6 +147,98 @@ public class RichResultImplicitConversionTests
         Assert.Equal(new[] { "outer" }, Messages(outer));
     }
 
+    // The core package cannot see a rich result, so Result<object> still wraps
+    // one. The tests below start from that wrapped value and convert it to a
+    // rich result, which is the first place this package gets to look at it.
+
+    [Fact]
+    public void AResultOfObjectCarryingAFailedRichResultIsFlattened()
+    {
+        Result<object> carrier = RichResult<int>.Failure(NotFound).WithErrorMetadata("orderId", 7);
+
+        RichResult<object> outer = carrier;
+
+        Assert.True(outer.IsFailure);
+        Assert.Equal(NotFound, outer.Error);
+        Assert.Equal(7, outer.ErrorMetadata["orderId"]);
+    }
+
+    [Fact]
+    public void AResultOfObjectCarryingASuccessfulRichResultGivesItsValueAndMessages()
+    {
+        Result<object> carrier = RichResult<int>.Success(42).WithSuccess("loaded");
+
+        RichResult<object> outer = carrier;
+
+        Assert.True(outer.IsSuccess);
+        Assert.Equal(42, outer.Value);
+        Assert.Equal(new[] { "loaded" }, Messages(outer));
+    }
+
+    [Fact]
+    public void AsRichFlattensTheCarriedRichResult()
+    {
+        Result<object> carrier = RichResult<int>.Failure(NotFound).WithErrorMetadata("orderId", 7);
+
+        var outer = carrier.AsRich();
+
+        Assert.True(outer.IsFailure);
+        Assert.Equal(7, outer.ErrorMetadata["orderId"]);
+    }
+
+    [Fact]
+    public void WithSuccessAddsNoMessageToACarriedFailure()
+    {
+        Result<object> carrier = RichResult<int>.Failure(NotFound).WithErrorMetadata("orderId", 7);
+
+        var fromMessage = carrier.WithSuccess("done");
+        var fromInfo = carrier.WithSuccess(new SuccessInfo("done"));
+
+        Assert.True(fromMessage.IsFailure);
+        Assert.Empty(fromMessage.Successes);
+        Assert.Equal(7, fromMessage.ErrorMetadata["orderId"]);
+        Assert.True(fromInfo.IsFailure);
+        Assert.Empty(fromInfo.Successes);
+    }
+
+    [Fact]
+    public void WithSuccessAddsItsMessageAfterTheCarriedOnes()
+    {
+        Result<object> carrier = RichResult<int>.Success(42).WithSuccess("loaded");
+
+        var outer = carrier.WithSuccess("priced");
+
+        Assert.Equal(42, outer.Value);
+        Assert.Equal(new[] { "loaded", "priced" }, Messages(outer));
+    }
+
+    [Fact]
+    public void WithErrorMetadataAddsToACarriedFailure()
+    {
+        Result<object> carrier = RichResult<int>.Failure(NotFound).WithErrorMetadata("orderId", 7);
+
+        var outer = carrier.WithErrorMetadata("attempt", 2);
+
+        Assert.True(outer.IsFailure);
+        Assert.Equal(7, outer.ErrorMetadata["orderId"]);
+        Assert.Equal(2, outer.ErrorMetadata["attempt"]);
+    }
+
+    [Fact]
+    public void AResultOfObjectThatCarriesNoResultConvertsAsItAlwaysDid()
+    {
+        RichResult<object> succeeded = Result<object>.Success("ready");
+        RichResult<object> failed = Result<object>.Failure(NotFound);
+        RichResult<object> invalid = default(Result<object>);
+        RichResult<string> text = Result<string>.Success("ready");
+
+        Assert.Equal("ready", succeeded.Value);
+        Assert.Equal(NotFound, failed.Error);
+        Assert.True(invalid.IsFailure);
+        Assert.Throws<InvalidOperationException>(() => invalid.Error);
+        Assert.Equal("ready", text.Value);
+    }
+
     [Fact]
     public void ADefaultRichResultStaysTheInvalidFailureItWas()
     {

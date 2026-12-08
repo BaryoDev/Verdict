@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Runtime.CompilerServices;
 
 namespace Verdict;
 
@@ -93,6 +92,18 @@ public readonly struct Result<T> : IEquatable<Result<T>>, IBoxedResult
 
     private Result(T value)
     {
+        // typeof(T) == typeof(object) is a constant to the JIT wherever it knows
+        // T, so Result<int> and Result<string> compile to what they did before.
+        // Shared generic code pays one type-handle compare. Only T = object
+        // reaches the type tests, on a value that is already boxed. Every
+        // result is a struct, so the test for ValueType, which is the cheaper
+        // one, rules out a class instance before the interface is looked for.
+        if (typeof(T) == typeof(object) && value is ValueType && value is IBoxedResult inner)
+        {
+            this = Flatten(inner);
+            return;
+        }
+
         _value = value;
         _error = default;
         _isSuccess = true;
@@ -121,22 +132,7 @@ public readonly struct Result<T> : IEquatable<Result<T>>, IBoxedResult
     /// <typeparamref name="T"/>. Name the inner type, as in
     /// <c>Result&lt;Result&lt;int&gt;&gt;</c>, to nest on purpose.
     /// </remarks>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static Result<T> Success(T value)
-    {
-        // typeof(T) == typeof(object) is a constant to the JIT wherever it knows
-        // T, so Result<int> and Result<string> compile to what they did before.
-        // Shared reference-type code pays one type-handle compare. Only T = object
-        // reaches the interface test, on a value that is already boxed. Inlining
-        // is asked for because the method is no longer small enough to be inlined
-        // unasked.
-        if (typeof(T) == typeof(object) && value is IBoxedResult inner)
-        {
-            return Flatten(inner);
-        }
-
-        return new(value);
-    }
+    public static Result<T> Success(T value) => new(value);
 
     // Only reached when T is object, so the cast is a no-op. Goes back through
     // Success so a result nested by type, Result<Result<int>>, is flattened all

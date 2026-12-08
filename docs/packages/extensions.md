@@ -73,6 +73,18 @@ successful one gives a success holding its value. Pooled errors are copied, as
 `Map` does, so each result owns its storage. A `RichResult` is in a package this
 one cannot see and is still wrapped, so convert it to `Result<T>` first.
 
+Three inputs throw at the assignment, where 3.0.1 gave a success holding the
+boxed result:
+
+| `inner` | Thrown | Why |
+|---|---|---|
+| `default(Result<T>)` | `InvalidOperationException` | the conversion reads `Error`, as `MultiResult<int> m = default(Result<int>);` always has |
+| `Result<T>.Failure("", "")` | `InvalidOperationException` | `Error` cannot tell it from a default result |
+| a `MultiResult` after `DisposeErrors()` | `ObjectDisposedException` | there is nothing left to copy, as in `Map` and `Bind` |
+
+`Result<object>` and `RichResult<object>` do not throw for the first two. They
+carry the invalid failure through, and its `Error` throws when it is read.
+
 ## What it costs
 
 | Operation | Bytes |

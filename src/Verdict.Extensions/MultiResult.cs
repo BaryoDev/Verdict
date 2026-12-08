@@ -1,5 +1,4 @@
 using System;
-using System.Runtime.CompilerServices;
 
 namespace Verdict.Extensions;
 
@@ -80,9 +79,39 @@ public readonly struct MultiResult<T> : IBoxedMultiResult
 
     private MultiResult(T value)
     {
+        // typeof(T) == typeof(object) is a constant to the JIT wherever it knows
+        // T, and one type-handle compare in shared generic code. The work for
+        // object is in a method of its own so that this constructor stays
+        // small enough for the JIT to inline into callers on other types.
+        if (typeof(T) == typeof(object) && !IsOrdinary(ref value))
+        {
+            this = Flatten(value);
+            return;
+        }
+
         _value = value;
         _errors = default;
         _isSuccess = true;
+    }
+
+    // Only reached when T is object. False when the value is a failed result or
+    // a multi-result, which Flatten takes. A successful plain result is
+    // replaced by its value, which Result<T>.Success has already taken out.
+    // The tests are here and not inside Flatten so that an ordinary object pays
+    // for nothing else. ValueOrDefault, because Value would bring its throw
+    // along. Every result is a struct, so the cheaper test for ValueType rules
+    // out a class instance before the interface is looked for.
+    private static bool IsOrdinary(ref T value)
+    {
+        var single = Result<T>.Success(value);
+
+        if (single.IsFailure || single.ValueOrDefault is ValueType and IBoxedMultiResult)
+        {
+            return false;
+        }
+
+        value = single.ValueOrDefault!;
+        return true;
     }
 
     private MultiResult(ErrorCollection errors)
@@ -103,18 +132,7 @@ public readonly struct MultiResult<T> : IBoxedMultiResult
     /// one gives a success holding its value. Without this,
     /// <c>MultiResult&lt;object&gt; outer = failedInner;</c> compiled to a success.
     /// </remarks>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static MultiResult<T> Success(T value)
-    {
-        // A constant to the JIT for a value-type T, one type-handle compare in
-        // shared reference-type code. Every T but object takes the second line.
-        if (typeof(T) == typeof(object))
-        {
-            return Flatten(value);
-        }
-
-        return new(value);
-    }
+    public static MultiResult<T> Success(T value) => new(value);
 
     // Only reached when T is object, so the casts are no-ops.
     private static MultiResult<T> Flatten(T value)

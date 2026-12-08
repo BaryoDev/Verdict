@@ -17,6 +17,7 @@
     <ProjectReference Include="../../src/Verdict/Verdict.csproj" />
     <ProjectReference Include="../../src/Verdict.AspNetCore/Verdict.AspNetCore.csproj" />
     <ProjectReference Include="../../src/Verdict.Extensions/Verdict.Extensions.csproj" />
+    <ProjectReference Include="../../src/Verdict.Json/Verdict.Json.csproj" />
   </ItemGroup>
 
   <ItemGroup>
