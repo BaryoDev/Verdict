@@ -200,6 +200,51 @@ public class ResultImplicitConversionTests
     }
 
     [Fact]
+    public void AStructThatImplementsTheInterfaceIsFlattened()
+    {
+        // IBoxedResult is public so that a package can flatten a result type it
+        // has no reference to. This struct stands in for one.
+        Result<object> failed = new Outcome(NotFound);
+        Result<object> succeeded = new Outcome("ready");
+
+        Assert.True(failed.IsFailure);
+        Assert.Equal(NotFound, failed.Error);
+        Assert.True(succeeded.IsSuccess);
+        Assert.Equal("ready", succeeded.Value);
+    }
+
+    [Fact]
+    public void AClassThatImplementsTheInterfaceIsLeftAlone()
+    {
+        // The check rules out a class instance before it looks for the
+        // interface, so only a struct is flattened.
+        var carrier = new ClassOutcome();
+
+        Result<object> outer = carrier;
+
+        Assert.True(outer.IsSuccess);
+        Assert.Same(carrier, outer.Value);
+    }
+
+    [Fact]
+    public void TheInterfaceReadsOneLayerOfAResult()
+    {
+        IBoxedResult failed = Result<int>.Failure(NotFound);
+        IBoxedResult succeeded = Result<int>.Success(42);
+        IBoxedResult empty = Result.Success();
+        IBoxedResult invalid = default(Result<int>);
+
+        Assert.False(failed.Succeeded);
+        Assert.Equal(NotFound, failed.RawError);
+        Assert.True(succeeded.Succeeded);
+        Assert.Equal(42, succeeded.BoxedValue);
+        Assert.True(empty.Succeeded);
+        Assert.Null(empty.BoxedValue);
+        Assert.False(invalid.Succeeded);
+        Assert.Equal(default, invalid.RawError);
+    }
+
+    [Fact]
     public void OrdinaryValuesAreUntouched()
     {
         Result<object> text = "ready";
@@ -269,5 +314,41 @@ public class ResultImplicitConversionTests
         public bool IsFailure => true;
 
         public Error Error => NotFound;
+    }
+
+    private readonly struct Outcome : IBoxedResult
+    {
+        private readonly object? _value;
+        private readonly Error _error;
+        private readonly bool _succeeded;
+
+        public Outcome(object value)
+        {
+            _value = value;
+            _error = default;
+            _succeeded = true;
+        }
+
+        public Outcome(Error error)
+        {
+            _value = null;
+            _error = error;
+            _succeeded = false;
+        }
+
+        bool IBoxedResult.Succeeded => _succeeded;
+
+        object? IBoxedResult.BoxedValue => _value;
+
+        Error IBoxedResult.RawError => _error;
+    }
+
+    private sealed class ClassOutcome : IBoxedResult
+    {
+        public bool Succeeded => false;
+
+        public object? BoxedValue => null;
+
+        public Error RawError => NotFound;
     }
 }

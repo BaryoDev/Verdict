@@ -10,7 +10,7 @@ namespace Verdict.Rich;
 /// eliminating the need for external storage and preventing memory leaks.
 /// </summary>
 /// <typeparam name="T">The type of the success value.</typeparam>
-public readonly struct RichResult<T> : IBoxedRichResult
+public readonly struct RichResult<T> : IBoxedResult, IBoxedRichResult
 {
     private readonly Result<T> _result;
     private readonly ImmutableList<SuccessInfo>? _successes;
@@ -55,26 +55,23 @@ public readonly struct RichResult<T> : IBoxedRichResult
     public IReadOnlyDictionary<string, object> ErrorMetadata => 
         _errorMetadata ?? (IReadOnlyDictionary<string, object>)ImmutableDictionary<string, object>.Empty;
 
-    // Used by Success and by the conversion from Result<T>, the two places a
-    // value comes in from outside.
-    private RichResult(Result<T> result)
+    // Used by Success, the one place a value comes in from outside.
+    private RichResult(T value)
     {
-        // Result<T>.Success has already flattened a plain result when T is
-        // object. What it cannot see is a rich one, which it leaves as the
-        // value. typeof(T) == typeof(object) is a constant to the JIT wherever
-        // it knows T, and one type-handle compare in shared generic code. The
-        // type test is written here and not inside Flatten so that an ordinary
-        // object never pays for the call. ValueOrDefault is null for a failure,
-        // and Value would bring its throw into every caller. Every result is a
-        // struct, so the cheaper test for ValueType rules out a class instance
-        // before the interface is looked for.
-        if (typeof(T) == typeof(object) && result.ValueOrDefault is ValueType and IBoxedRichResult)
+        // The test comes before Result<T>.Success, which flattens every result
+        // and would drop the metadata of a rich one on the way. typeof(T) ==
+        // typeof(object) is a constant to the JIT wherever it knows T, and one
+        // type-handle compare in shared generic code. The type test is written
+        // here and not inside Flatten so that an ordinary object never pays for
+        // the call. Every result is a struct, so the cheaper test for ValueType
+        // rules out a class instance before the interface is looked for.
+        if (typeof(T) == typeof(object) && value is ValueType and IBoxedResult)
         {
-            this = Flatten(result.ValueOrDefault!);
+            this = Flatten(value);
             return;
         }
 
-        _result = result;
+        _result = Result<T>.Success(value);
         _successes = null;
         _errorMetadata = null;
     }
@@ -96,28 +93,34 @@ public readonly struct RichResult<T> : IBoxedRichResult
     /// </summary>
     /// <remarks>
     /// When <typeparamref name="T"/> is <see cref="object"/> and the value is itself
-    /// a <see cref="Result"/>, <see cref="Result{T}"/>, <see cref="RichResult"/> or
-    /// <see cref="RichResult{T}"/>, the value is flattened and not wrapped: a
-    /// failed result gives a failure with the same error, a successful one gives
-    /// a success holding its value, and a rich result keeps its success messages
-    /// and error metadata. Without this,
+    /// a result, the value is flattened and not wrapped: a failed result gives a
+    /// failure with the same error, a successful one gives a success holding its
+    /// value, and a <see cref="RichResult"/> or <see cref="RichResult{T}"/> keeps
+    /// its success messages and error metadata. A result is any struct that
+    /// implements <see cref="IBoxedResult"/>, which covers <see cref="Result"/>,
+    /// <see cref="Result{T}"/> and the <c>MultiResult</c> types of
+    /// Verdict.Extensions. Without this,
     /// <c>RichResult&lt;object&gt; outer = failedInner;</c> compiled to a success.
     /// </remarks>
-    public static RichResult<T> Success(T value) => 
-        new(Result<T>.Success(value));
+    /// <exception cref="ArgumentException">
+    /// <typeparamref name="T"/> is <see cref="object"/> and the value is a failed
+    /// <c>MultiResult</c> with several errors, which one error cannot carry. Call
+    /// <c>ToSingleResult()</c> first.
+    /// </exception>
+    public static RichResult<T> Success(T value) => new(value);
 
-    // Only reached when T is object, so the casts are no-ops. Peels the rich
-    // layers Result<T>.Success cannot see, outermost first, and keeps the
-    // metadata of each.
+    // Only reached when T is object, so the casts are no-ops. Peels one layer
+    // at a time, outermost first, so that a rich result under a plain one, as
+    // in Result<RichResult<int>>, is still found with its metadata.
     private static RichResult<T> Flatten(T value)
     {
         object? current = value;
         ImmutableList<SuccessInfo>? successes = null;
         ImmutableDictionary<string, object>? errorMetadata = null;
 
-        while (true)
+        while (current is ValueType and IBoxedResult layer)
         {
-            if (current is IBoxedRichResult rich)
+            if (layer is IBoxedRichResult rich)
             {
                 successes = successes is null || rich.RawSuccesses is null
                     ? successes ?? rich.RawSuccesses
@@ -125,23 +128,27 @@ public readonly struct RichResult<T> : IBoxedRichResult
                 // Only a failure carries error metadata, and the loop ends at
                 // the first failure, so no earlier layer can have set this.
                 errorMetadata = rich.RawErrorMetadata;
-                current = rich.BoxedResult;
             }
 
-            var result = Result<T>.Success((T)current!);
-
-            if (result.IsSuccess && result.Value is IBoxedRichResult)
+            if (!layer.Succeeded)
             {
-                // A rich result nested by type, as in Result<RichResult<int>>.
-                current = result.Value;
-                continue;
+                // RawError, so a default result stays the invalid failure it
+                // is. It throws for a multi-result with several errors.
+                return new(Result<T>.Failure(layer.RawError), successes, errorMetadata);
             }
 
-            return new(result, successes, errorMetadata);
+            current = layer.BoxedValue;
         }
+
+        return new(Result<T>.Success((T)current!), successes, errorMetadata);
     }
 
-    object IBoxedRichResult.BoxedResult => _result;
+    bool IBoxedResult.Succeeded => _result.IsSuccess;
+
+    // ValueOrDefault, because Value throws for a failure.
+    object? IBoxedResult.BoxedValue => _result.ValueOrDefault;
+
+    Error IBoxedResult.RawError => RichResult.RawErrorOf(_result);
 
     ImmutableList<SuccessInfo>? IBoxedRichResult.RawSuccesses => _successes;
 
@@ -236,11 +243,10 @@ public readonly struct RichResult<T> : IBoxedRichResult
     /// Implicitly converts a Result to a RichResult.
     /// </summary>
     /// <remarks>
-    /// A <c>Result&lt;object&gt;</c> can hold a boxed rich result, because the
-    /// core package cannot see this one. That value is flattened here as
-    /// <see cref="Success(T)"/> flattens it.
+    /// Nothing to flatten here. A <c>Result&lt;object&gt;</c> never holds a boxed
+    /// result, because <see cref="Result{T}.Success(T)"/> flattens every one.
     /// </remarks>
-    public static implicit operator RichResult<T>(Result<T> result) => new(result);
+    public static implicit operator RichResult<T>(Result<T> result) => new(result, null, null);
 
     /// <summary>
     /// Implicitly converts a RichResult to a Result (metadata is lost).

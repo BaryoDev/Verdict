@@ -95,6 +95,18 @@ public static class Program
         Check("RichResult<object> flattens a rich result",
             flatRich.IsSuccess && flatRich.Value is 1 && flatRich.Successes.Count == 1);
 
+        // Across packages the test is for IBoxedResult, the public interface in
+        // the core package, since neither side can name the other's type.
+        Result<object> flatFromRich = RichResult<int>.Failure("NOT_FOUND", "missing");
+        RichResult<object> flatFromMulti = MultiResult<int>.Failure("NOT_FOUND", "missing");
+        MultiResult<object> flatFromRichToMulti = RichResult<int>.Failure("NOT_FOUND", "missing");
+        Check("Result<object> flattens a rich result",
+            flatFromRich.IsFailure && flatFromRich.Error.Code == "NOT_FOUND");
+        Check("RichResult<object> flattens a multi-result",
+            flatFromMulti.IsFailure && flatFromMulti.Error.Code == "NOT_FOUND");
+        Check("MultiResult<object> flattens a rich result",
+            flatFromRichToMulti.IsFailure && flatFromRichToMulti.ErrorCount == 1);
+
         var asyncResult = await Result<int>.Success(20)
             .AsValueTask()
             .Map(static x => x + 1)

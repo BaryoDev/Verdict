@@ -38,15 +38,38 @@ flattened, not wrapped in a success.
 `async Task<Result<object>> Handle() => await GetOrder(id);` all go the same way.
 A `List<Result<int>>` is an ordinary value and is left alone.
 
-Only `T = object` pays: one type test for a class instance, two for a boxed
-value type, and the same again in `RichResult<object>`. `MultiResult<object>`
-pays one test for a class instance and more for a boxed value type (a method
-call and five tests). Every other `T` the JIT knows pays nothing, and shared
-generic code pays one type compare. `Result<Result<int>>`
-still nests, because there you named the inner type. `RichResult` and
-`MultiResult` live in other packages and this one cannot see them: assigned to a
-`Result<object>` they are still wrapped, so convert them first
-(`Result<int> plain = rich;` or `multi.ToSingleResult()`).
+Only `T = object` pays: one type test for a class instance and two for a boxed
+value type, in `Result<object>` and in `MultiResult<object>`, and twice that in
+`RichResult<object>`, which builds a `Result<object>`. Every other `T` the JIT
+knows pays nothing, and shared generic code pays one type compare.
+`Result<Result<int>>` still nests, because there you named the inner type.
+
+### Results from the other packages, and `IBoxedResult`
+
+`RichResult` and `MultiResult` live in packages this one has no reference to.
+It finds them through `IBoxedResult`, a public interface here that all six
+result structs implement. A `Result<object>` holds a value or one `Error`, so
+what it cannot hold is dropped or refused:
+
+| `inner` | `outer` |
+|---|---|
+| a failed `RichResult` or `RichResult<T>` | a failure with the same `Error`, without the error metadata |
+| a successful `RichResult<T>` | a success holding the inner value, without the success messages |
+| a failed `MultiResult` or `MultiResult<T>` with one error | a failure with that `Error` |
+| a failed `MultiResult` or `MultiResult<T>` with several errors | throws `ArgumentException` |
+
+For several errors, call `ToSingleResult()` to take the first, or assign to a
+`MultiResult<object>` to keep them all. The metadata of a `RichResult` is kept
+by a `RichResult<object>`.
+
+`IBoxedResult` has three members, implemented explicitly on the structs:
+`Succeeded`, `BoxedValue` and `RawError`. They read one layer of a result.
+Reading a result through the interface boxes it, so ordinary code should use
+`IsSuccess`, `Value` and `Error`. A struct of your own that implements
+`IBoxedResult` is flattened the same way. A class is not, because the check
+rules out a class instance before it looks for the interface. The interface was
+added after 3.0.1, as a minor version: Verdict, Verdict.Rich and
+Verdict.Extensions all need to be on a version that has it.
 
 ## What it costs
 

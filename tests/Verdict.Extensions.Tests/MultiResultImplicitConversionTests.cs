@@ -14,6 +14,9 @@ public class MultiResultImplicitConversionTests
     private static readonly Error TooLong = new("TOO_LONG", "name is too long");
     private static readonly Error TooOld = new("TOO_OLD", "date is in the past");
 
+    // Prevents the JIT from eliding work whose result is never observed.
+    private static volatile object? _sink;
+
     [Fact]
     public void AFailedResultIsNotWrappedInASuccess()
     {
@@ -208,6 +211,132 @@ public class MultiResultImplicitConversionTests
         Assert.Equal(NotFound, tried.Error);
         Assert.True(mapped.IsFailure);
         Assert.Equal(new[] { NotFound }, mapped.Errors.ToArray());
+    }
+
+    // A Result<object> holds one error. A multi-result handed to one is
+    // flattened by the core package, through IBoxedResult.
+
+    [Fact]
+    public void AFailedMultiResultWithOneErrorIsNotWrappedInAPlainResultOfObject()
+    {
+        MultiResult<int> inner = MultiResult<int>.Failure(NotFound);
+
+        Result<object> outer = inner;
+
+        Assert.True(outer.IsFailure);
+        Assert.Equal(NotFound, outer.Error);
+    }
+
+    [Fact]
+    public void AFailedMultiResultWithSeveralErrorsIsRefusedNotTrimmed()
+    {
+        // Taking the first error in silence would drop the rest, so this throws
+        // and names ToSingleResult().
+        MultiResult<int> inner = MultiResult<int>.Failure(NotFound, TooLong);
+
+        var thrown = Assert.Throws<ArgumentException>(() => { Result<object> outer = inner; });
+        Assert.Contains("ToSingleResult", thrown.Message);
+    }
+
+    [Fact]
+    public void ASuccessfulMultiResultGivesAPlainResultOfObjectItsValue()
+    {
+        Result<object> outer = MultiResult<int>.Success(42);
+
+        Assert.True(outer.IsSuccess);
+        Assert.Equal(42, outer.Value);
+    }
+
+    [Fact]
+    public void ANonGenericMultiResultIsFlattenedIntoAPlainResultOfObject()
+    {
+        Result<object> failed = MultiResult.Failure(NotFound);
+        Result<object> succeeded = MultiResult.Success();
+
+        Assert.True(failed.IsFailure);
+        Assert.Equal(NotFound, failed.Error);
+        Assert.True(succeeded.IsSuccess);
+        Assert.Null(succeeded.Value);
+        Assert.Throws<ArgumentException>(() => { Result<object> several = MultiResult.Failure(NotFound, TooLong); });
+    }
+
+    [Fact]
+    public void AMultiResultBoxedAsObjectIsFlattenedIntoAPlainResultOfObject()
+    {
+        object boxed = MultiResult<int>.Failure(NotFound);
+
+        var outer = Result<object>.Success(boxed);
+
+        Assert.True(outer.IsFailure);
+        Assert.Equal(NotFound, outer.Error);
+    }
+
+    [Fact]
+    public void AMultiResultInsideAPlainResultIsFlattenedIntoAPlainResultOfObject()
+    {
+        var nested = Result<MultiResult<int>>.Success(MultiResult<int>.Failure(NotFound));
+
+        Result<object> outer = nested;
+
+        Assert.True(outer.IsFailure);
+        Assert.Equal(NotFound, outer.Error);
+    }
+
+    [Fact]
+    public void ADefaultMultiResultIsAnInvalidFailureInAPlainResultOfObject()
+    {
+        // No error to carry, so it reads as default(Result<object>) does.
+        Result<object> outer = default(MultiResult<int>);
+
+        Assert.True(outer.IsFailure);
+        Assert.Throws<InvalidOperationException>(() => outer.Error);
+    }
+
+    [Fact]
+    public void AMultiResultWhoseErrorsWereReleasedThrowsInAPlainResultOfObject()
+    {
+        var errors = new List<Error>();
+        for (var i = 0; i <= ErrorCollection.PoolingThreshold; i++)
+        {
+            errors.Add(new Error("E" + i, "error " + i));
+        }
+
+        MultiResult<int> inner = MultiResult<int>.Failure(ErrorCollection.Create(errors));
+        inner.DisposeErrors();
+
+        Assert.Throws<ObjectDisposedException>(() => { Result<object> outer = inner; });
+    }
+
+    [Fact]
+    public void AnOrdinaryObjectStillAllocatesNothing()
+    {
+        var payload = new Lookalike();
+        object number = 42;
+
+        // Warm up so the JIT and any lazy runtime initialisation are out of the way.
+        for (var i = 0; i < 100; i++)
+        {
+            Wrap(payload);
+            Wrap(number);
+        }
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+
+        for (var i = 0; i < 1_000; i++)
+        {
+            Wrap(payload);
+            Wrap(number);
+        }
+
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+
+        static void Wrap(object value)
+        {
+            var explicitCall = MultiResult<object>.Success(value);
+            MultiResult<object> converted = value;
+            MultiResult<object> fromPlain = Result<object>.Success(value);
+            _sink = explicitCall.IsSuccess && converted.IsSuccess && fromPlain.IsSuccess ? null : _sink;
+        }
     }
 
     [Fact]

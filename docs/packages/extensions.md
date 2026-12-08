@@ -71,10 +71,16 @@ answers that without throwing, and anything rendering a failure can ask first.
 in a success: a failed one gives a failure with every error it held, and a
 successful one gives a success holding its value. Pooled errors are copied, as
 `Map` does, so each result owns its storage. A `RichResult` is in a package this
-one cannot see and is still wrapped, so convert it to `Result<T>` first.
+one has no reference to, and is found through `IBoxedResult` in the core
+package: it is flattened too, and its metadata is dropped.
 
-Three inputs throw at the assignment, where 3.0.1 gave a success holding the
-boxed result:
+The other way round, a `MultiResult` handed to a `Result<object>` or a
+`RichResult<object>` meets a result that holds one error. With one error it
+gives a failure with that error. With several it throws `ArgumentException`, so
+call `ToSingleResult()` to take the first.
+
+Three inputs throw at the assignment to a `MultiResult<object>`, where 3.0.1
+gave a success holding the boxed result:
 
 | `inner` | Thrown | Why |
 |---|---|---|
@@ -82,8 +88,10 @@ boxed result:
 | `Result<T>.Failure("", "")` | `InvalidOperationException` | `Error` cannot tell it from a default result |
 | a `MultiResult` after `DisposeErrors()` | `ObjectDisposedException` | there is nothing left to copy, as in `Map` and `Bind` |
 
-`Result<object>` and `RichResult<object>` do not throw for the first two. They
-carry the invalid failure through, and its `Error` throws when it is read.
+A default `RichResult` throws as the first row does. `Result<object>` and
+`RichResult<object>` do not throw for the first two rows. They carry the invalid
+failure through, and its `Error` throws when it is read. For the third row they
+throw the same `ObjectDisposedException`.
 
 ## What it costs
 

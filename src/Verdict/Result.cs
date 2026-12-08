@@ -98,6 +98,8 @@ public readonly struct Result<T> : IEquatable<Result<T>>, IBoxedResult
         // reaches the type tests, on a value that is already boxed. Every
         // result is a struct, so the test for ValueType, which is the cheaper
         // one, rules out a class instance before the interface is looked for.
+        // The interface is public, so this also takes a RichResult or a
+        // MultiResult, which this package cannot name.
         if (typeof(T) == typeof(object) && value is ValueType && value is IBoxedResult inner)
         {
             this = Flatten(inner);
@@ -123,15 +125,28 @@ public readonly struct Result<T> : IEquatable<Result<T>>, IBoxedResult
     /// </summary>
     /// <remarks>
     /// When <typeparamref name="T"/> is <see cref="object"/> and the value is itself
-    /// a <see cref="Result"/> or a <see cref="Result{T}"/>, the value is flattened
-    /// and not wrapped: a failed result gives a failure with the same error, and a
-    /// successful one gives a success holding its value (null for a
-    /// <see cref="Result"/>, which has none). Without this,
+    /// a result, the value is flattened and not wrapped: a failed result gives a
+    /// failure with the same error, and a successful one gives a success holding
+    /// its value (null for a <see cref="Result"/>, which has none). A result is
+    /// any struct that implements <see cref="IBoxedResult"/>: a
+    /// <see cref="Result"/>, a <see cref="Result{T}"/>, and the <c>RichResult</c>
+    /// and <c>MultiResult</c> types of the other packages. Without this,
     /// <c>Result&lt;object&gt; outer = failedInner;</c> compiled to a success,
     /// because the compiler boxes the inner result and picks the conversion from
     /// <typeparamref name="T"/>. Name the inner type, as in
     /// <c>Result&lt;Result&lt;int&gt;&gt;</c>, to nest on purpose.
+    /// <para>
+    /// A <c>RichResult</c> loses its success messages and error metadata here, as
+    /// it does in its conversion to <see cref="Result{T}"/>. A <c>MultiResult</c>
+    /// with one error gives a failure with that error.
+    /// </para>
     /// </remarks>
+    /// <exception cref="ArgumentException">
+    /// <typeparamref name="T"/> is <see cref="object"/> and the value is a failed
+    /// <c>MultiResult</c> with several errors. Call <c>ToSingleResult()</c> to
+    /// take the first, or assign it to a <c>MultiResult&lt;object&gt;</c> to keep
+    /// them all.
+    /// </exception>
     public static Result<T> Success(T value) => new(value);
 
     // Only reached when T is object, so the cast is a no-op. Goes back through

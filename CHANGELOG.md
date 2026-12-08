@@ -12,6 +12,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `ToHttpResult` overloads that take a `JsonTypeInfo<T>` (generic, with and
   without an `HttpContext`) or a `JsonTypeInfo<ProblemDetails>` (non-generic).
   They are trim and Native AOT safe. ([#61](https://github.com/BaryoDev/Verdict/issues/61))
+- `IBoxedResult`, a public interface in the core package. `Result`, `Result<T>`,
+  `RichResult`, `RichResult<T>`, `MultiResult` and `MultiResult<T>` implement
+  it, and `Result<object>`, `RichResult<object>` and `MultiResult<object>` test
+  a boxed value for it. That is how a package flattens a result type from a
+  package it has no reference to (see Fixed). It has three members, implemented
+  explicitly on the structs: `Succeeded`, `BoxedValue` and `RawError`. A struct
+  of your own that implements it is flattened too. A class is not. This adds to
+  the public API of Verdict, Verdict.Rich and Verdict.Extensions and removes
+  nothing, so it is a minor version.
 
 ### Changed
 
@@ -55,16 +64,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
      read `value` out of that body reads the body itself. Without the converters
      on the HTTP JSON options those endpoints answered 500 and now answer the
      same `42` and empty body.
-  4. `MultiResult<object> outer = inner;` throws at the assignment for three
-     inputs that used to give a success holding the boxed result.
-     `default(Result<T>)` and `Result<T>.Failure("", "")` throw
-     `InvalidOperationException`, as the same assignment to a `MultiResult<T>`
-     of any other `T` always has. A `MultiResult` whose pooled errors were
-     already released throws `ObjectDisposedException`, as `Map` and `Bind` do.
-     Convert before calling `DisposeErrors()`, and build failures with a code or
-     a message. `Result<object>` and `RichResult<object>` do not throw for the
-     first two. They carry the invalid failure through, and its `Error` throws
-     when it is read.
+  4. Some assignments throw where 3.0.1 gave a success holding the boxed
+     result. `MultiResult<object> outer = inner;` throws
+     `InvalidOperationException` for `default(Result<T>)`,
+     `Result<T>.Failure("", "")` and a default `RichResult`, as the same
+     assignment to a `MultiResult<T>` of any other `T` always has.
+     `Result<object>` and `RichResult<object>` do not throw for those. They
+     carry the invalid failure through, and its `Error` throws when it is read.
+     A `MultiResult` whose pooled errors were already released throws
+     `ObjectDisposedException` in all three, as `Map` and `Bind` do. A failed
+     `MultiResult` with several errors throws `ArgumentException` when assigned
+     to `Result<object>` or `RichResult<object>`, which hold one error. Call
+     `ToSingleResult()` to take the first, or assign it to a
+     `MultiResult<object>` to keep them all. Convert before calling
+     `DisposeErrors()`, and build failures with a code or a message.
 
 ### Fixed
 
@@ -83,19 +96,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   result as well. The same happened with `Result<object>.Success(inner)`, with
   `RichResult<object>` and `MultiResult<object>`, and with `Map` or `Try`
   producing `object`. The result is now flattened: a failed one gives a failure
-  with the same error, a `MultiResult` keeps every error and a `RichResult`
-  keeps its metadata. A `Result<object>` that already wraps a `RichResult` is
-  flattened when it becomes a `RichResult<object>`, by assignment, `AsRich`,
-  `WithSuccess` or `WithErrorMetadata`. Only `T = object` pays: one type test
-  for a class instance, two for a boxed value type, and the same again in
-  `RichResult<object>`. `MultiResult<object>` pays one test for a class
-  instance and more for a boxed value type (a method call and five tests).
-  Every other `T` the JIT knows pays nothing, and shared generic code pays one
-  type compare (two for `RichResult<T>`, which builds a `Result<T>`).
-- Not fixed here: a `RichResult` or `MultiResult` assigned to a plain
-  `Result<object>`, and a `RichResult` assigned to `MultiResult<object>` or the
-  reverse, are still wrapped. The target package cannot see the source type.
-  Convert first (`Result<int> plain = rich;`, `multi.ToSingleResult()`).
+  with the same error, a `MultiResult` handed to `MultiResult<object>` keeps
+  every error and a `RichResult` handed to `RichResult<object>` keeps its
+  metadata. Only `T = object` pays: one type test for a class instance and two
+  for a boxed value type, in `Result<object>` and in `MultiResult<object>`, and
+  twice that in `RichResult<object>`, which builds a `Result<object>`. Every
+  other `T` the JIT knows pays nothing, and shared generic code pays one type
+  compare (two for `RichResult<T>`, which builds a `Result<T>`).
+- **The same across packages.** A `RichResult` or `MultiResult` assigned to a
+  plain `Result<object>`, a `MultiResult` assigned to `RichResult<object>` and a
+  `RichResult` assigned to `MultiResult<object>` became a success too, and the
+  target package could not name the source type to stop it. They are flattened
+  through the new `IBoxedResult` (see Added). What the target cannot hold is
+  dropped or refused. A `RichResult` loses its success messages and error
+  metadata outside a `RichResult<object>`, as it does in its conversion to
+  `Result<T>`. A `MultiResult` with one error gives a failure with that error,
+  and one with several throws `ArgumentException` outside a
+  `MultiResult<object>` and names `ToSingleResult()`. Verdict, Verdict.Rich and
+  Verdict.Extensions all need to be on this version: a 3.0.1 Verdict.Rich or
+  Verdict.Extensions next to the new core is still wrapped.
 
 ### Documentation
 

@@ -360,6 +360,29 @@ public readonly struct ErrorCollection : IDisposable
     }
 
     /// <summary>
+    /// The error of a failure that is about to become a result holding one
+    /// error: the only error here, or default when there is none, as in
+    /// <c>default(MultiResult)</c>.
+    /// </summary>
+    /// <exception cref="ArgumentException">
+    /// There are several errors. Taking the first in silence would drop the rest.
+    /// </exception>
+    /// <exception cref="ObjectDisposedException">The collection has been disposed.</exception>
+    internal Error OnlyErrorOrDefault()
+    {
+        ThrowIfDisposed();
+
+        if (_count > 1)
+        {
+            throw new ArgumentException(
+                $"A MultiResult with {_count} errors cannot become a result that holds one error. " +
+                "Call ToSingleResult() to take the first error, or assign it to a MultiResult<object> to keep them all.");
+        }
+
+        return _count == 0 ? default : _errors[0];
+    }
+
+    /// <summary>
     /// Returns a collection that owns its own storage, so disposing this one
     /// cannot invalidate it.
     /// </summary>

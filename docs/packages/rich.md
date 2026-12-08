@@ -38,10 +38,12 @@ drops the metadata.
 `Result`, `Result<T>`, `RichResult` or `RichResult<T>` is flattened, not wrapped
 in a success: a failed one gives a failure with the same error, a successful one
 gives a success holding its value, and a rich result keeps its success messages
-and error metadata. A `MultiResult` is in a package this one cannot see and is
-still wrapped, so call `ToSingleResult()` first.
+and error metadata. A `MultiResult` is in a package this one has no reference
+to, and is found through `IBoxedResult` in the core package: with one error it
+gives a failure with that error, and with several it throws `ArgumentException`,
+because a `RichResult<object>` holds one. Call `ToSingleResult()` first.
 
-The core package cannot see a rich result either, so a `Result<object>` built
-from one still wraps it. That wrapped value is flattened as soon as the
-`Result<object>` becomes a `RichResult<object>`: by assignment, `AsRich()`,
-`WithSuccess` or `WithErrorMetadata`.
+A `RichResult` handed to a plain `Result<object>` or to a `MultiResult<object>`
+is flattened as well. Its success messages and error metadata are dropped
+there, as they are in the conversion to `Result<T>`, and `AsRich()` on that
+`Result<object>` does not bring them back.

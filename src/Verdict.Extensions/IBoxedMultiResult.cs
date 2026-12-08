@@ -1,23 +1,17 @@
 namespace Verdict.Extensions;
 
 /// <summary>
-/// What <see cref="MultiResult{T}.Success(T)"/> reads from a boxed
+/// The errors <see cref="MultiResult{T}.Success(T)"/> reads from a boxed
 /// <see cref="MultiResult"/> or <see cref="MultiResult{T}"/> when <c>T</c> is
-/// <see cref="object"/>, so the result is flattened with every error and not
-/// wrapped in a success.
+/// <see cref="object"/>, so a multi-result is flattened with every error. The
+/// state and the value come from <see cref="IBoxedResult"/>, which every result
+/// implements and which can carry one error only.
 /// </summary>
 /// <remarks>
-/// Internal on purpose, and an interface so the test is one <c>is</c> on a value
-/// that is already boxed, with no reflection.
+/// Internal on purpose: several errors only have a place in another multi-result.
 /// </remarks>
 internal interface IBoxedMultiResult
 {
-    /// <summary>Whether the boxed result is a success.</summary>
-    bool Succeeded { get; }
-
-    /// <summary>The success value, boxed. Null for a result that carries none.</summary>
-    object? BoxedValue { get; }
-
     /// <summary>The stored errors, unchecked.</summary>
     ErrorCollection RawErrors { get; }
 }

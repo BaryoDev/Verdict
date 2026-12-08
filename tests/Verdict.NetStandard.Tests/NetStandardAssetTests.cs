@@ -112,12 +112,15 @@ public class NetStandardAssetTests
         Result<object> failed = Result<int>.Failure(error);
         Result<object> succeeded = Result<int>.Success(42);
         MultiResult<object> multi = MultiResult<int>.Failure(error, new Error("SECOND", "also"));
+        Result<object> fromMulti = MultiResult<int>.Failure(error);
 
         Assert.True(failed.IsFailure);
         Assert.Equal(error, failed.Error);
         Assert.Equal(42, succeeded.Value);
         Assert.True(multi.IsFailure);
         Assert.Equal(2, multi.ErrorCount);
+        Assert.True(fromMulti.IsFailure);
+        Assert.Equal(error, fromMulti.Error);
     }
 
     [Fact]
