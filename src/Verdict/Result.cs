@@ -151,13 +151,32 @@ public readonly struct Result<T> : IEquatable<Result<T>>, IBoxedResult
     /// </exception>
     public static Result<T> Success(T value) => new(value);
 
-    // Only reached when T is object, so the cast is a no-op. Goes back through
-    // Success so a result nested by type, Result<Result<int>>, is flattened all
-    // the way down.
-    private static Result<T> Flatten(IBoxedResult inner) =>
-        inner.Succeeded
-            ? Success((T)inner.BoxedValue!)
-            : new(inner.RawError);
+    // Only reached when T is object, so the cast is a no-op. Peels one layer
+    // at a time, so a result nested by type, Result<Result<int>>, is flattened
+    // all the way down. A loop and not a call back into Success, because that
+    // took one stack frame per layer and a chain built in a loop, which
+    // Result<ValueType> allows, overflowed the stack.
+    private static Result<T> Flatten(IBoxedResult inner)
+    {
+        while (true)
+        {
+            if (!inner.Succeeded)
+            {
+                return new(inner.RawError);
+            }
+
+            var value = inner.BoxedValue;
+
+            if (value is ValueType && value is IBoxedResult next)
+            {
+                inner = next;
+                continue;
+            }
+
+            // No result is left, so the constructor stores this as it is.
+            return new((T)value!);
+        }
+    }
 
     bool IBoxedResult.Succeeded => _isSuccess;
 

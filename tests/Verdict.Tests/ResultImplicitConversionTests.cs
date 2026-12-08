@@ -141,6 +141,31 @@ public class ResultImplicitConversionTests
     }
 
     [Fact]
+    public void ADeepChainOfNestedResultsIsFlattenedWithoutOverflowingTheStack()
+    {
+        // Result<ValueType> is not checked, so a loop can nest a boxed result
+        // as deep as it likes. Flattening used to call itself once per layer,
+        // and near 26,000 layers that ended the process with a stack overflow.
+        const int Depth = 100_000;
+        ValueType failed = Result<int>.Failure(NotFound);
+        ValueType succeeded = Result<int>.Success(42);
+
+        for (var i = 0; i < Depth; i++)
+        {
+            failed = Result<ValueType>.Success(failed);
+            succeeded = Result<ValueType>.Success(succeeded);
+        }
+
+        Result<object> fromFailed = failed;
+        Result<object> fromSucceeded = succeeded;
+
+        Assert.True(fromFailed.IsFailure);
+        Assert.Equal(NotFound, fromFailed.Error);
+        Assert.True(fromSucceeded.IsSuccess);
+        Assert.Equal(42, fromSucceeded.Value);
+    }
+
+    [Fact]
     public async Task AnAsyncMethodReturningAnInnerResultKeepsTheFailure()
     {
         var outer = await HandleAsync();
