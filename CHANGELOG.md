@@ -7,11 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.1.0] - 2026-12-08
+
+A failed result assigned to `Result<object>` no longer reads as a success,
+`Verdict.Json` stops writing exceptions and accepting contradictory payloads,
+and `Verdict.AspNetCore` is trim and Native AOT safe. Each fix has a test that
+fails without it. All eight packages are 3.1.0.
+
 ### Added
 
 - `ToHttpResult` overloads that take a `JsonTypeInfo<T>` (generic, with and
   without an `HttpContext`) or a `JsonTypeInfo<ProblemDetails>` (non-generic).
   They are trim and Native AOT safe. ([#61](https://github.com/BaryoDev/Verdict/issues/61))
+- `IBoxedResult`, a public interface in the core package. `Result`, `Result<T>`,
+  `RichResult`, `RichResult<T>`, `MultiResult` and `MultiResult<T>` implement
+  it, and `Result<object>`, `RichResult<object>` and `MultiResult<object>` test
+  a boxed value for it. That is how a package flattens a result type from a
+  package it has no reference to (see Fixed). It has three members, implemented
+  explicitly on the structs: `Succeeded`, `BoxedValue` and `RawError`. It is
+  for the Verdict packages. Implementing it in your own code is not supported,
+  and it is marked `EditorBrowsable(Never)`. This adds to the public API of
+  Verdict, Verdict.Rich and Verdict.Extensions and removes nothing, so it is a
+  minor version.
 
 ### Changed
 
@@ -26,6 +43,52 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   throw at run time. A `#pragma` also does not reach the publish-time trimmer;
   if you suppress, use `UnconditionalSuppressMessage` and only in an app that is
   not trimmed.
+- **A successful result assigned to `Result<object>`, `RichResult<object>` or
+  `MultiResult<object>` now carries the inner value, not the boxed result.**
+  This is the other half of the fix below, and it changes what working code
+  reads. No signature changed. A `Result.Success()` assigned to `Result<object>`
+  is a success holding `null`. To keep a result inside a result on purpose, name
+  it in the type: `Result<Result<int>>` is not flattened. What a caller can see:
+
+  1. A cast to the result type throws. Cast to the value type.
+
+     ```csharp
+     Result<object> outer = Result<int>.Success(42);
+
+     var old = ((Result<int>)outer.Value).Value;   // 3.0.1: 42. Now: InvalidCastException
+     var now = (int)outer.Value;                   // 42
+     ```
+
+  2. A type test stops matching and throws nothing. `outer.Value is Result<int> r`,
+     `as` and a `switch` on the type now take the other branch. Test the outer
+     result and read the value: `outer.IsSuccess && outer.Value is int n`.
+  3. The JSON changes shape. `ToJson` wrote
+     `{"isSuccess":true,"value":{"isSuccess":true,"value":42}}` and now writes
+     `{"isSuccess":true,"value":42}`. An endpoint that returns the
+     `Result<object>` through `ToHttpResult`, with the Verdict.Json converters
+     registered on the HTTP JSON options, answered `{"isSuccess":true,"value":42}`
+     and now answers `42`. For a `Result.Success()` it answered
+     `{"isSuccess":true}` and now answers 200 with an empty body. A client that
+     read `value` out of that body reads the body itself. Without the converters
+     on the HTTP JSON options those endpoints answered 500 and now answer the
+     same `42` and empty body.
+  4. Some assignments throw where 3.0.1 gave a success holding the boxed
+     result. `MultiResult<object> outer = inner;` throws
+     `InvalidOperationException` for `default(Result<T>)`,
+     `Result<T>.Failure("", "")` and a default `RichResult`, as the same
+     assignment to a `MultiResult<T>` of any other `T` always has.
+     `Result<object>` and `RichResult<object>` do not throw for those. They
+     carry the invalid failure through, and its `Error` throws when it is read.
+     A `MultiResult` whose pooled errors were already released throws
+     `ObjectDisposedException` in all three, as `Map` and `Bind` do. Convert
+     before calling `DisposeErrors()`, and build failures with a code or a
+     message.
+- On net8.0 and later, a source-generated `JsonSerializerContext` that includes
+  a Verdict type no longer emits an `Exception` serializer, so the two IL2026
+  warnings for `Exception.TargetSite` are gone and a suppression added for them
+  can be removed. A net6.0 or net7.0 consumer gets the netstandard2.0 build and
+  still sees them. CI now fails on the first IL2026 in the Native AOT publish,
+  where it used to allow two.
 
 ### Fixed
 
@@ -33,6 +96,86 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   feed.** The code went on into log lines as `[{ErrorCode}]` and could forge a
   line. It now throws `JsonException` for a code containing a control character.
   The comment on `Error` that claimed the code throws on bad input is corrected.
+- **A failed result assigned to `Result<object>` became a success.**
+  `Result<object> outer = inner;` compiles for any `Result<T>` or `Result`,
+  because the compiler boxes `inner` and uses the conversion from `T`. The
+  outcome was a success holding the boxed failure, so an endpoint typed
+  `Result<object>` that returned a failed lookup took the success path. With the
+  Verdict.Json converters registered on the HTTP JSON options it answered 200
+  with the failure as the body. With the stock options the boxed result could
+  not be serialised and the request ended in a 500, for a successful inner
+  result as well. The same happened with `Result<object>.Success(inner)`, with
+  `RichResult<object>` and `MultiResult<object>`, and with `Map` or `Try`
+  producing `object`. The result is now flattened: a failed one gives a failure
+  with the same error, a `MultiResult` handed to `MultiResult<object>` keeps
+  every error and a `RichResult` handed to `RichResult<object>` keeps its
+  metadata. Only `T = object` pays: one type test for a class instance and two
+  for a boxed value type, in `Result<object>` and in `MultiResult<object>`, and
+  twice that in `RichResult<object>`, which builds a `Result<object>`. Every
+  other `T` the JIT knows pays nothing, and shared generic code pays one type
+  compare (two for `RichResult<T>`, which builds a `Result<T>`).
+- **The same across packages.** A `RichResult` or `MultiResult` assigned to a
+  plain `Result<object>`, a `MultiResult` assigned to `RichResult<object>` and a
+  `RichResult` assigned to `MultiResult<object>` became a success too, and the
+  target package could not name the source type to stop it. They are flattened
+  through the new `IBoxedResult` (see Added). What the target cannot hold is
+  dropped. A `RichResult` loses its success messages and error metadata outside
+  a `RichResult<object>`, as it does in its conversion to `Result<T>`. A failed
+  `MultiResult` gives a failure with its first error outside a
+  `MultiResult<object>`, as `ToSingleResult()` does, whether it holds one error
+  or several, so `Try<object>` and an endpoint typed `Result<object>` get the
+  failure and never an exception for it. Assign it to a `MultiResult<object>`
+  to keep every error. Verdict, Verdict.Rich and Verdict.Extensions all need to
+  be on this version: a 3.0.1 Verdict.Rich or Verdict.Extensions next to the
+  new core is still wrapped.
+- **An `Error` serialised without the Verdict `Error` converter wrote its
+  exception.** `AddVerdictResultConverter()` registered no `Error` converter,
+  and an `Error` given to System.Text.Json with no Verdict options at all, as in
+  `Results.BadRequest(result.Error)`, never had one. For an exception that was
+  built and never thrown, the output carried the original message that
+  `FromException(ex, sanitize: true)` was meant to hide. For a thrown one,
+  serialisation failed on `TargetSite` with `NotSupportedException`, so a 400
+  became a 500. `AddVerdictResultConverter()` now registers the `Error`
+  converter like the other helpers, and `Error.Exception` is marked
+  `[JsonIgnore]` on the net8.0 and net10.0 builds. The netstandard2.0 build of
+  `Verdict` has no dependencies and cannot carry the attribute, so there a bare
+  `Error` still needs a Verdict converter registered. If you relied on
+  System.Text.Json writing `Exception` for a bare `Error`, read
+  `error.Exception` and write the parts you want yourself.
+
+  Code that calls `AddVerdictResultConverter()` sees four changes, all because
+  System.Text.Json uses the first converter registered for a type:
+  - A `JsonConverter<Error>` of your own added after it is no longer used, on
+    write or on read. Register your own `Error` converter before any Verdict
+    helper.
+  - `AddVerdictConverters(includeExceptionDetails: true)` called after it no
+    longer adds exception details to a bare `Error`. Call `AddVerdictConverters`
+    first.
+  - An `Error` property on another type is written as lower case `code` and
+    `message`, whatever the naming policy. It was `Code`, `Message` and
+    `Exception`.
+  - A bare `Error` is read through the converter, where it used to come back as
+    `default(Error)`.
+- **`ErrorJsonConverter` accepted an error code of any length.** The message is
+  cut to 4,096 characters, but a 5,000,000 character code was kept whole and
+  went into every log line and problem document built from the error. A code
+  longer than 256 characters now throws `JsonException`, and one over 1,536
+  bytes of JSON text is refused before it is decoded. A code set in source is
+  not limited, so a failure whose code is longer than 256 characters still
+  serialises and is rejected when read back. To migrate, shorten the code.
+- **A payload that said both success and error was read as a success**, and a
+  repeated `isSuccess` took the last value. `{"isSuccess":true,"value":1,"error":{...}}`,
+  `{"isSuccess":false,"error":{...},"isSuccess":true,"value":7}` and the
+  non-generic `{"isSuccess":true,"error":{...}}` all returned a success with the
+  error dropped. Each now throws `JsonException`, in `ResultJsonConverter<T>` and
+  `ResultNonGenericJsonConverter`. A repeated `error`, and a repeated `code` or
+  `message` inside an error, also took the last one and now throw too,
+  including for an `Error` read on its own. A repeated `value` still takes the
+  last one, and a failure that also carries a `value` is still a failure.
+  Nothing Verdict has written since `Verdict.Json` first shipped in 2.2.0 is
+  affected. To migrate, a producer that writes an `error` object beside a
+  success has to leave it out, and one that writes `isSuccess`, `error`, `code`
+  or `message` twice has to write it once.
 
 ### Documentation
 

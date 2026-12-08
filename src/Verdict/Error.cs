@@ -21,6 +21,18 @@ public readonly record struct Error
     /// <summary>
     /// Gets the exception that caused this error, if any.
     /// </summary>
+    /// <remarks>
+    /// System.Text.Json does not write this property on the .NET 8 and later
+    /// targets, so an <see cref="Error"/> serialised with no Verdict converter
+    /// registered still keeps the exception off the wire. An exception that was
+    /// never thrown used to be written whole, message included, and a thrown one
+    /// made the serialiser fail on <c>TargetSite</c>. The netstandard2.0 build
+    /// cannot carry the attribute without a package reference, which the core
+    /// package does not take: there, register the <c>Verdict.Json</c> converters.
+    /// </remarks>
+#if NET8_0_OR_GREATER
+    [System.Text.Json.Serialization.JsonIgnore]
+#endif
     public Exception? Exception { get; }
 
     /// <summary>
@@ -130,8 +142,9 @@ public readonly record struct Error
     /// The constructor does not touch the code, because a code is chosen by the
     /// programmer and a message usually is not. A code read from an untrusted
     /// payload is checked where it is read: the JSON converter rejects a code
-    /// with a control character. <see cref="ValidateErrorCode"/> is there for
-    /// callers that want the strict check.
+    /// with a control character or longer than 256 characters.
+    /// <see cref="ValidateErrorCode"/> is there for callers that want the
+    /// strict check.
     /// </para>
     /// </remarks>
     private static string Normalize(string? message)

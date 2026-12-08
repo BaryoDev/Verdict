@@ -64,6 +64,36 @@ Calling a combinator on a result whose errors you already released throws
 `ObjectDisposedException`, which is the same rule as reading them. `ErrorsDisposed`
 answers that without throwing, and anything rendering a failure can ask first.
 
+## A result handed to `MultiResult<object>`
+
+`MultiResult<object> outer = inner;` compiles for any result, by boxing. A
+`Result`, `Result<T>`, `MultiResult` or `MultiResult<T>` is flattened, not wrapped
+in a success: a failed one gives a failure with every error it held, and a
+successful one gives a success holding its value. Pooled errors are copied, as
+`Map` does, so each result owns its storage. A `RichResult` is in a package this
+one has no reference to, and is found through `IBoxedResult` in the core
+package: it is flattened too, and its metadata is dropped.
+
+The other way round, a `MultiResult` handed to a `Result<object>` or a
+`RichResult<object>` meets a result that holds one error. It gives a failure
+with its first error, which is what `ToSingleResult()` gives, whether it holds
+one error or several. `Try<object>` goes the same way, so a validation failure
+with two errors is not reported as `UNHANDLED_EXCEPTION`.
+
+Three inputs throw at the assignment to a `MultiResult<object>`, where 3.0.1
+gave a success holding the boxed result:
+
+| `inner` | Thrown | Why |
+|---|---|---|
+| `default(Result<T>)` | `InvalidOperationException` | the conversion reads `Error`, as `MultiResult<int> m = default(Result<int>);` always has |
+| `Result<T>.Failure("", "")` | `InvalidOperationException` | `Error` cannot tell it from a default result |
+| a `MultiResult` after `DisposeErrors()` | `ObjectDisposedException` | there is nothing left to copy, as in `Map` and `Bind` |
+
+A default `RichResult` throws as the first row does. `Result<object>` and
+`RichResult<object>` do not throw for the first two rows. They carry the invalid
+failure through, and its `Error` throws when it is read. For the third row they
+throw the same `ObjectDisposedException`.
+
 ## What it costs
 
 | Operation | Bytes |

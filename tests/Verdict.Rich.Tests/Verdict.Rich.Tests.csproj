@@ -16,5 +16,6 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Verdict/Verdict.csproj" />
     <ProjectReference Include="../../src/Verdict.Rich/Verdict.Rich.csproj" />
+    <ProjectReference Include="../../src/Verdict.Extensions/Verdict.Extensions.csproj" />
   </ItemGroup>
 </Project>

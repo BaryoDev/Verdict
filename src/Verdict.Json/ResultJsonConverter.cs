@@ -41,6 +41,7 @@ public class ResultJsonConverter<T> : JsonConverter<Result<T>>
         bool? isSuccess = null;
         T? value = default;
         var sawValue = false;
+        var sawError = false;
         Error error = default;
 
         while (reader.Read())
@@ -66,6 +67,15 @@ public class ResultJsonConverter<T> : JsonConverter<Result<T>>
                             "Missing 'value' property for success result (isSuccess=true)");
                     }
 
+                    // A payload that says success and also supplies an error
+                    // says two things. Dropping the error picks one of them, and
+                    // a reader that keys on the error picks the other.
+                    if (sawError)
+                    {
+                        throw new JsonException(
+                            "Unexpected 'error' property for success result (isSuccess=true)");
+                    }
+
                     return Result<T>.Success(value!);
                 }
                 
@@ -89,6 +99,14 @@ public class ResultJsonConverter<T> : JsonConverter<Result<T>>
             switch (propertyName?.ToLowerInvariant())
             {
                 case "issuccess":
+                    // The last one used to win, so a failure followed by a second
+                    // isSuccess became a success. A reader that takes the first
+                    // one would see the opposite result in the same bytes.
+                    if (isSuccess.HasValue)
+                    {
+                        throw new JsonException("Duplicate 'isSuccess' property");
+                    }
+
                     isSuccess = reader.GetBoolean();
                     break;
                 case "value":
@@ -96,7 +114,13 @@ public class ResultJsonConverter<T> : JsonConverter<Result<T>>
                     sawValue = true;
                     break;
                 case "error":
+                    if (sawError)
+                    {
+                        throw new JsonException("Duplicate 'error' property");
+                    }
+
                     error = _errorConverter.Read(ref reader, typeof(Error), options);
+                    sawError = true;
                     break;
                 default:
                     reader.Skip();

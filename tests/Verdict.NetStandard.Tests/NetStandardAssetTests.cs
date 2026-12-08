@@ -103,6 +103,27 @@ public class NetStandardAssetTests
     }
 
     [Fact]
+    public void AResultHandedToAResultOfObjectIsFlattenedHereToo()
+    {
+        // The check is typeof(T) == typeof(object) and an interface test, with
+        // no API newer than netstandard2.0, so both builds must agree.
+        var error = new Error("NOT_FOUND", "missing");
+
+        Result<object> failed = Result<int>.Failure(error);
+        Result<object> succeeded = Result<int>.Success(42);
+        MultiResult<object> multi = MultiResult<int>.Failure(error, new Error("SECOND", "also"));
+        Result<object> fromMulti = MultiResult<int>.Failure(error);
+
+        Assert.True(failed.IsFailure);
+        Assert.Equal(error, failed.Error);
+        Assert.Equal(42, succeeded.Value);
+        Assert.True(multi.IsFailure);
+        Assert.Equal(2, multi.ErrorCount);
+        Assert.True(fromMulti.IsFailure);
+        Assert.Equal(error, fromMulti.Error);
+    }
+
+    [Fact]
     public void ArrayPoolBackedCollectionsWork()
     {
         // Verdict.Extensions pulls System.Memory for ArrayPool on this target, so
@@ -140,6 +161,20 @@ public class NetStandardAssetTests
 
         Assert.True(restored.IsSuccess);
         Assert.Equal(42, restored.Value);
+    }
+
+    [Fact]
+    public void AddVerdictResultConverterKeepsTheExceptionOffTheWire()
+    {
+        // The netstandard2.0 build of the core package cannot mark
+        // Error.Exception with JsonIgnore, so on this asset the Error converter
+        // is the only thing between the exception and the wire.
+        var options = new JsonSerializerOptions().AddVerdictResultConverter();
+        var error = Error.FromException(new InvalidOperationException("Password=hunter2"), sanitize: true);
+
+        var json = JsonSerializer.Serialize(error, options);
+
+        Assert.Equal("{\"code\":\"UNHANDLED_EXCEPTION\",\"message\":\"An error occurred.\"}", json);
     }
 
     [Fact]

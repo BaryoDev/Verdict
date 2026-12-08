@@ -28,7 +28,7 @@ namespace Verdict.Extensions
         public static Verdict.Extensions.ErrorCollection Create(Verdict.Error error) { }
         public static Verdict.Extensions.ErrorCollection Create(params Verdict.Error[] errors) { }
     }
-    public readonly struct MultiResult
+    public readonly struct MultiResult : Verdict.IBoxedResult
     {
         public int ErrorCount { get; }
         public System.ReadOnlySpan<Verdict.Error> Errors { get; }
@@ -61,7 +61,7 @@ namespace Verdict.Extensions
         public static Verdict.Extensions.MultiResult<T> OnSuccess<T>(this Verdict.Extensions.MultiResult<T> result, System.Action<T> action) { }
         public static System.Threading.Tasks.Task<Verdict.Extensions.MultiResult<T>> OnSuccessAsync<T>(this System.Threading.Tasks.Task<Verdict.Extensions.MultiResult<T>> resultTask, System.Func<T, System.Threading.Tasks.Task> action) { }
     }
-    public readonly struct MultiResult<T>
+    public readonly struct MultiResult<T> : Verdict.IBoxedResult
     {
         public int ErrorCount { get; }
         public System.ReadOnlySpan<Verdict.Error> Errors { get; }

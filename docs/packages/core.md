@@ -21,6 +21,59 @@ Result<Order> Load(int id) =>
         : new Error("NOT_FOUND", $"no order {id}");    // implicit from Error
 ```
 
+### A result handed to `Result<object>`
+
+The compiler accepts `Result<object> outer = inner;` for any `Result<T>` or
+`Result`: it boxes `inner` and uses the conversion from `T`. The result is
+flattened, not wrapped in a success.
+
+| `inner` | `outer` |
+|---|---|
+| a failed `Result<T>` or `Result` | a failure with the same `Error` |
+| a successful `Result<T>` | a success holding the inner value |
+| a successful `Result` | a success holding `null`, because there is no value |
+| `default(Result<T>)` | the same invalid failure, whose `Error` throws |
+
+`Result<object>.Success(inner)`, an `object` variable that holds a result, and
+`async Task<Result<object>> Handle() => await GetOrder(id);` all go the same way.
+A `List<Result<int>>` is an ordinary value and is left alone.
+
+Only `T = object` pays: one type test for a class instance and two for a boxed
+value type, in `Result<object>` and in `MultiResult<object>`, and twice that in
+`RichResult<object>`, which builds a `Result<object>`. Every other `T` the JIT
+knows pays nothing, and shared generic code pays one type compare.
+`Result<Result<int>>` still nests, because there you named the inner type.
+
+### Results from the other packages, and `IBoxedResult`
+
+`RichResult` and `MultiResult` live in packages this one has no reference to.
+It finds them through `IBoxedResult`, a public interface here that all six
+result structs implement. A `Result<object>` holds a value or one `Error`, so
+what it cannot hold is dropped:
+
+| `inner` | `outer` |
+|---|---|
+| a failed `RichResult` or `RichResult<T>` | a failure with the same `Error`, without the error metadata |
+| a successful `RichResult<T>` | a success holding the inner value, without the success messages |
+| a failed `MultiResult` or `MultiResult<T>` with one error | a failure with that `Error` |
+| a failed `MultiResult` or `MultiResult<T>` with several errors | a failure with the first `Error`, which is what `ToSingleResult()` gives |
+| a `MultiResult` after `DisposeErrors()` | throws `ObjectDisposedException` |
+
+One error or several, the outcome is a failure, so `Try<object>` and an endpoint
+typed `Result<object>` never see an exception for it. Assign to a
+`MultiResult<object>` to keep every error. The metadata of a `RichResult` is
+kept by a `RichResult<object>`.
+
+`IBoxedResult` has three members, implemented explicitly on the structs:
+`Succeeded`, `BoxedValue` and `RawError`. They read one layer of a result.
+Reading a result through the interface boxes it, so ordinary code should use
+`IsSuccess`, `Value` and `Error`. The interface is for the Verdict packages.
+Implementing it in your own code is not supported: the packages trust what an
+implementation reports, and members can be added in a later version. It is
+marked `EditorBrowsable(Never)` for that reason. The interface was added in
+3.1.0: Verdict, Verdict.Rich and Verdict.Extensions all need to be on 3.1.0 or
+later.
+
 ## What it costs
 
 Measured with `GC.GetAllocatedBytesForCurrentThread`, 10,000 iterations, Release,
