@@ -10,7 +10,7 @@ namespace Verdict.Rich
         string GetErrorType();
         System.Collections.Generic.Dictionary<string, object> GetMetadata();
     }
-    public readonly struct RichResult
+    public readonly struct RichResult : Verdict.IBoxedResult
     {
         public Verdict.Error Error { get; }
         public System.Collections.Generic.IReadOnlyDictionary<string, object> ErrorMetadata { get; }
@@ -40,7 +40,7 @@ namespace Verdict.Rich
         public static Verdict.Rich.RichResult<T> WithSuccess<T>(this Verdict.Result<T> result, string message) { }
         public static Verdict.Rich.RichResult<T> WithSuccess<T>(this Verdict.Result<T> result, Verdict.Rich.SuccessInfo success) { }
     }
-    public readonly struct RichResult<T>
+    public readonly struct RichResult<T> : Verdict.IBoxedResult
     {
         public Verdict.Error Error { get; }
         public System.Collections.Generic.IReadOnlyDictionary<string, object> ErrorMetadata { get; }

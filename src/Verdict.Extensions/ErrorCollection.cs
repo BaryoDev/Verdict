@@ -360,6 +360,26 @@ public readonly struct ErrorCollection : IDisposable
     }
 
     /// <summary>
+    /// The error of a failure that is about to become a result holding one
+    /// error: the first one, which is what <see cref="First"/> gives
+    /// <c>ToSingleResult()</c>, or default when there is none, as in
+    /// <c>default(MultiResult)</c>, where <see cref="First"/> throws.
+    /// </summary>
+    /// <remarks>
+    /// Does not throw for several errors. The reader is a conversion, and a
+    /// conversion that fails for two errors and works for one turns a
+    /// validation failure into an exception, which <c>Try</c> then reports as
+    /// unhandled.
+    /// </remarks>
+    /// <exception cref="ObjectDisposedException">The collection has been disposed.</exception>
+    internal Error FirstOrDefault()
+    {
+        ThrowIfDisposed();
+
+        return _count == 0 ? default : _errors[0];
+    }
+
+    /// <summary>
     /// Returns a collection that owns its own storage, so disposing this one
     /// cannot invalidate it.
     /// </summary>

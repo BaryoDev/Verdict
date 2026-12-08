@@ -31,3 +31,19 @@ stays free and you pay only where you asked for something extra.
 `Result<T>`. `Successes` and `ErrorMetadata` are properties, not methods.
 Implicit conversions run in both directions, and converting back to `Result<T>`
 drops the metadata.
+
+## A result handed to `RichResult<object>`
+
+`RichResult<object> outer = inner;` compiles for any result, by boxing. A
+`Result`, `Result<T>`, `RichResult` or `RichResult<T>` is flattened, not wrapped
+in a success: a failed one gives a failure with the same error, a successful one
+gives a success holding its value, and a rich result keeps its success messages
+and error metadata. A `MultiResult` is in a package this one has no reference
+to, and is found through `IBoxedResult` in the core package: a failed one gives
+a failure with its first error, which is what `ToSingleResult()` gives, because
+a `RichResult<object>` holds one.
+
+A `RichResult` handed to a plain `Result<object>` or to a `MultiResult<object>`
+is flattened as well. Its success messages and error metadata are dropped
+there, as they are in the conversion to `Result<T>`, and `AsRich()` on that
+`Result<object>` does not bring them back.

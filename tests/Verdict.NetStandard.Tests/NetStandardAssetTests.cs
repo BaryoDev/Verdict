@@ -103,6 +103,27 @@ public class NetStandardAssetTests
     }
 
     [Fact]
+    public void AResultHandedToAResultOfObjectIsFlattenedHereToo()
+    {
+        // The check is typeof(T) == typeof(object) and an interface test, with
+        // no API newer than netstandard2.0, so both builds must agree.
+        var error = new Error("NOT_FOUND", "missing");
+
+        Result<object> failed = Result<int>.Failure(error);
+        Result<object> succeeded = Result<int>.Success(42);
+        MultiResult<object> multi = MultiResult<int>.Failure(error, new Error("SECOND", "also"));
+        Result<object> fromMulti = MultiResult<int>.Failure(error);
+
+        Assert.True(failed.IsFailure);
+        Assert.Equal(error, failed.Error);
+        Assert.Equal(42, succeeded.Value);
+        Assert.True(multi.IsFailure);
+        Assert.Equal(2, multi.ErrorCount);
+        Assert.True(fromMulti.IsFailure);
+        Assert.Equal(error, fromMulti.Error);
+    }
+
+    [Fact]
     public void ArrayPoolBackedCollectionsWork()
     {
         // Verdict.Extensions pulls System.Memory for ArrayPool on this target, so

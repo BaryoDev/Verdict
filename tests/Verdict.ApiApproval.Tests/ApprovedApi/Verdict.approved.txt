@@ -26,7 +26,13 @@ namespace Verdict
         public static bool IsValidErrorCode(string code) { }
         public static void ValidateErrorCode(string code) { }
     }
-    public readonly struct Result : System.IEquatable<Verdict.Result>
+    public interface IBoxedResult
+    {
+        object? BoxedValue { get; }
+        Verdict.Error RawError { get; }
+        bool Succeeded { get; }
+    }
+    public readonly struct Result : System.IEquatable<Verdict.Result>, Verdict.IBoxedResult
     {
         public Verdict.Error Error { get; }
         public bool IsFailure { get; }
@@ -57,7 +63,7 @@ namespace Verdict
         public static Verdict.Result<Verdict.Unit> ToGeneric(this Verdict.Result result) { }
         public static Verdict.Result ToNonGeneric<T>(this Verdict.Result<T> result) { }
     }
-    public readonly struct Result<T> : System.IEquatable<Verdict.Result<T>>
+    public readonly struct Result<T> : System.IEquatable<Verdict.Result<T>>, Verdict.IBoxedResult
     {
         public Verdict.Error Error { get; }
         public bool IsFailure { get; }

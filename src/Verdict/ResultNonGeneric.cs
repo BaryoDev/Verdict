@@ -11,7 +11,7 @@ namespace Verdict;
 /// reader can observe a partially written value. Guard mutable shared slots.
 /// </para>
 /// </summary>
-public readonly struct Result : IEquatable<Result>
+public readonly struct Result : IEquatable<Result>, IBoxedResult
 {
     private readonly Error _error;
     private readonly bool _isSuccess;
@@ -89,6 +89,14 @@ public readonly struct Result : IEquatable<Result>
     /// Implicitly converts an error to a failed result.
     /// </summary>
     public static implicit operator Result(Error error) => Failure(error);
+
+    bool IBoxedResult.Succeeded => _isSuccess;
+
+    // A Result carries no value, so flattened into Result<object> it is a
+    // success holding null, which that type allows.
+    object? IBoxedResult.BoxedValue => null;
+
+    Error IBoxedResult.RawError => _error;
 
     /// <summary>
     /// Converts this non-generic result to a generic result with Unit value.

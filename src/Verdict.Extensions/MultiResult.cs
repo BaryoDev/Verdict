@@ -9,7 +9,7 @@ namespace Verdict.Extensions;
 /// to return the array to the pool. Do not use 'using' statement as structs are copied by value.
 /// </summary>
 /// <typeparam name="T">The type of the success value.</typeparam>
-public readonly struct MultiResult<T>
+public readonly struct MultiResult<T> : IBoxedResult, IBoxedMultiResult
 {
     private readonly T _value;
     private readonly ErrorCollection _errors;
@@ -79,6 +79,19 @@ public readonly struct MultiResult<T>
 
     private MultiResult(T value)
     {
+        // typeof(T) == typeof(object) is a constant to the JIT wherever it knows
+        // T, and one type-handle compare in shared generic code. Every result
+        // is a struct, so a class instance and null stop at the test for
+        // ValueType and pay nothing else. Every result implements IBoxedResult,
+        // so a boxed struct that is no result pays for that one test more. The
+        // work for a result is in a method of its own so that this constructor
+        // stays small enough for the JIT to inline into callers on other types.
+        if (typeof(T) == typeof(object) && value is ValueType and IBoxedResult)
+        {
+            this = Flatten(value);
+            return;
+        }
+
         _value = value;
         _errors = default;
         _isSuccess = true;
@@ -94,7 +107,66 @@ public readonly struct MultiResult<T>
     /// <summary>
     /// Creates a successful result with the specified value.
     /// </summary>
+    /// <remarks>
+    /// When <typeparamref name="T"/> is <see cref="object"/> and the value is itself
+    /// a result, the value is flattened and not wrapped: a failed result gives a
+    /// failure with every error it held, and a successful one gives a success
+    /// holding its value. A result is any struct that implements
+    /// <see cref="IBoxedResult"/>, which covers <see cref="Result"/>,
+    /// <see cref="Result{T}"/>, <see cref="MultiResult"/>,
+    /// <see cref="MultiResult{T}"/> and the <c>RichResult</c> types of
+    /// Verdict.Rich, whose metadata has no place here and is dropped. Without
+    /// this, <c>MultiResult&lt;object&gt; outer = failedInner;</c> compiled to a
+    /// success.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">
+    /// <typeparamref name="T"/> is <see cref="object"/> and the value is a
+    /// default <see cref="Result"/>, <see cref="Result{T}"/> or <c>RichResult</c>,
+    /// or a failure with an empty code and message, whose <c>Error</c> throws.
+    /// </exception>
+    /// <exception cref="ObjectDisposedException">
+    /// <typeparamref name="T"/> is <see cref="object"/> and the value is a failed
+    /// <see cref="MultiResult"/> or <see cref="MultiResult{T}"/> whose pooled
+    /// errors were already released.
+    /// </exception>
     public static MultiResult<T> Success(T value) => new(value);
+
+    // Only reached when T is object, so the casts are no-ops. Peels one layer
+    // at a time, outermost first, so that a multi-result under another result,
+    // as in Result<MultiResult<int>>, is still found with every error.
+    private static MultiResult<T> Flatten(T value)
+    {
+        object? current = value;
+
+        while (current is ValueType and IBoxedResult layer)
+        {
+            if (!layer.Succeeded)
+            {
+                // Detach, as Map and Bind do, so the two results never share a
+                // rented array. Forward, so default(MultiResult<T>) passes
+                // through as it does there. Any other failure holds one error
+                // and goes through the conversion from Result<T>, which reads
+                // Error and so throws for a default result as it always has.
+                return layer is IBoxedMultiResult multi
+                    ? Forward(multi.RawErrors.Detach())
+                    : Result<T>.Failure(layer.RawError);
+            }
+
+            current = layer.BoxedValue;
+        }
+
+        return new((T)current!);
+    }
+
+    bool IBoxedResult.Succeeded => _isSuccess;
+
+    object? IBoxedResult.BoxedValue => _value;
+
+    // What a reader that holds one error gets, such as Result<object>: the
+    // error ToSingleResult() takes.
+    Error IBoxedResult.RawError => _errors.FirstOrDefault();
+
+    ErrorCollection IBoxedMultiResult.RawErrors => _errors;
 
     /// <summary>
     /// Creates a failed result with a single error.
@@ -205,7 +277,7 @@ public readonly struct MultiResult<T>
 /// IMPORTANT: If the result contains pooled errors (from Create(IEnumerable)), call DisposeErrors() when done
 /// to return the array to the pool. Do not use 'using' statement as structs are copied by value.
 /// </summary>
-public readonly struct MultiResult
+public readonly struct MultiResult : IBoxedResult, IBoxedMultiResult
 {
     private readonly ErrorCollection _errors;
     private readonly bool _isSuccess;
@@ -302,6 +374,17 @@ public readonly struct MultiResult
     /// Implicitly converts an error to a failed multi-result.
     /// </summary>
     public static implicit operator MultiResult(Error error) => Failure(error);
+
+    bool IBoxedResult.Succeeded => _isSuccess;
+
+    // A MultiResult carries no value, so flattened it is a success holding null.
+    object? IBoxedResult.BoxedValue => null;
+
+    // What a reader that holds one error gets, such as Result<object>: the
+    // error ToSingleResult() takes.
+    Error IBoxedResult.RawError => _errors.FirstOrDefault();
+
+    ErrorCollection IBoxedMultiResult.RawErrors => _errors;
 
     /// <summary>
     /// Implicitly converts a Result to a MultiResult.

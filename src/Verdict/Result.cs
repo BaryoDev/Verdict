@@ -13,7 +13,7 @@ namespace Verdict;
 /// </para>
 /// </summary>
 /// <typeparam name="T">The type of the success value.</typeparam>
-public readonly struct Result<T> : IEquatable<Result<T>>
+public readonly struct Result<T> : IEquatable<Result<T>>, IBoxedResult
 {
     private readonly T _value;
     private readonly Error _error;
@@ -92,6 +92,22 @@ public readonly struct Result<T> : IEquatable<Result<T>>
 
     private Result(T value)
     {
+        // typeof(T) == typeof(object) is a constant to the JIT wherever it knows
+        // T, so Result<int> and Result<string> compile to what they did before.
+        // Shared generic code pays one type-handle compare. Only T = object
+        // reaches the type tests, on a value that is already boxed. Every
+        // result is a struct, so the test for ValueType, which is the cheaper
+        // one, rules out a class instance before the interface is looked for.
+        // The interface is public, so this also takes a RichResult or a
+        // MultiResult, which this package cannot name. Nothing on this path
+        // throws for a failure that still has its errors, so Try<object> and
+        // an async method get the failure and not an exception.
+        if (typeof(T) == typeof(object) && value is ValueType && value is IBoxedResult inner)
+        {
+            this = Flatten(inner);
+            return;
+        }
+
         _value = value;
         _error = default;
         _isSuccess = true;
@@ -109,7 +125,45 @@ public readonly struct Result<T> : IEquatable<Result<T>>
     /// <summary>
     /// Creates a successful result with the specified value.
     /// </summary>
+    /// <remarks>
+    /// When <typeparamref name="T"/> is <see cref="object"/> and the value is itself
+    /// a result, the value is flattened and not wrapped: a failed result gives a
+    /// failure with the same error, and a successful one gives a success holding
+    /// its value (null for a <see cref="Result"/>, which has none). A result is
+    /// any struct that implements <see cref="IBoxedResult"/>: a
+    /// <see cref="Result"/>, a <see cref="Result{T}"/>, and the <c>RichResult</c>
+    /// and <c>MultiResult</c> types of the other packages. Without this,
+    /// <c>Result&lt;object&gt; outer = failedInner;</c> compiled to a success,
+    /// because the compiler boxes the inner result and picks the conversion from
+    /// <typeparamref name="T"/>. Name the inner type, as in
+    /// <c>Result&lt;Result&lt;int&gt;&gt;</c>, to nest on purpose.
+    /// <para>
+    /// A <c>RichResult</c> loses its success messages and error metadata here, as
+    /// it does in its conversion to <see cref="Result{T}"/>. A failed
+    /// <c>MultiResult</c> gives a failure with its first error, as
+    /// <c>ToSingleResult()</c> does. Assign it to a
+    /// <c>MultiResult&lt;object&gt;</c> to keep them all.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ObjectDisposedException">
+    /// <typeparamref name="T"/> is <see cref="object"/> and the value is a failed
+    /// <c>MultiResult</c> whose pooled errors were already released.
+    /// </exception>
     public static Result<T> Success(T value) => new(value);
+
+    // Only reached when T is object, so the cast is a no-op. Goes back through
+    // Success so a result nested by type, Result<Result<int>>, is flattened all
+    // the way down.
+    private static Result<T> Flatten(IBoxedResult inner) =>
+        inner.Succeeded
+            ? Success((T)inner.BoxedValue!)
+            : new(inner.RawError);
+
+    bool IBoxedResult.Succeeded => _isSuccess;
+
+    object? IBoxedResult.BoxedValue => _value;
+
+    Error IBoxedResult.RawError => _error;
 
     /// <summary>
     /// Creates a failed result with the specified error.
