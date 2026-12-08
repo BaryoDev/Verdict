@@ -37,6 +37,7 @@ public class ResultNonGenericJsonConverter : JsonConverter<Result>
         }
 
         bool? isSuccess = null;
+        var sawError = false;
         Error error = default;
 
         while (reader.Read())
@@ -50,6 +51,14 @@ public class ResultNonGenericJsonConverter : JsonConverter<Result>
 
                 if (isSuccess.Value)
                 {
+                    // Same rule as ResultJsonConverter<T>: a success that also
+                    // supplies an error is rejected, not read as a success.
+                    if (sawError)
+                    {
+                        throw new JsonException(
+                            "Unexpected 'error' property for success result (isSuccess=true)");
+                    }
+
                     return Result.Success();
                 }
                 
@@ -73,10 +82,16 @@ public class ResultNonGenericJsonConverter : JsonConverter<Result>
             switch (propertyName?.ToLowerInvariant())
             {
                 case "issuccess":
+                    if (isSuccess.HasValue)
+                    {
+                        throw new JsonException("Duplicate 'isSuccess' property");
+                    }
+
                     isSuccess = reader.GetBoolean();
                     break;
                 case "error":
                     error = _errorConverter.Read(ref reader, typeof(Error), options);
+                    sawError = true;
                     break;
                 default:
                     reader.Skip();

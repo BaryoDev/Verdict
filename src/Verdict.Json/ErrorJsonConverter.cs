@@ -16,6 +16,10 @@ public class ErrorJsonConverter : JsonConverter<Error>
     /// </summary>
     public bool IncludeExceptionDetails { get; set; } = false;
 
+    // The longest code Read accepts. Error bounds the message itself but not the
+    // code, because a code set in source is trusted. One read from JSON is not.
+    private const int MaxCodeLength = 256;
+
     /// <inheritdoc />
     public override Error Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
@@ -46,6 +50,13 @@ public class ErrorJsonConverter : JsonConverter<Error>
             {
                 case "code":
                     code = reader.GetString() ?? string.Empty;
+                    if (code.Length > MaxCodeLength)
+                    {
+                        // Without a bound the code carried whatever size the
+                        // sender chose into every log line and problem document.
+                        throw new JsonException($"Error code is longer than {MaxCodeLength} characters");
+                    }
+
                     foreach (var c in code)
                     {
                         // A code is written into log lines, so a control character in one
