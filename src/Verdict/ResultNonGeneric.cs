@@ -39,8 +39,10 @@ public readonly struct Result : IEquatable<Result>, IBoxedResult
                 throw new InvalidOperationException("Cannot access Error on a successful result.");
             }
 
-            // Validate we have a real error (not default struct initialization)
-            if (string.IsNullOrEmpty(_error.Code) && string.IsNullOrEmpty(_error.Message))
+            // A null Code is default(Error), which only a default struct
+            // holds. Failure("", "") has an empty Code and is a real failure.
+            // See Result<T>.Error.
+            if (_error.Code is null)
             {
                 throw new InvalidOperationException(
                     "Result is in invalid state (likely from default struct initialization). " +

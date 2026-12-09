@@ -80,19 +80,21 @@ with its first error, which is what `ToSingleResult()` gives, whether it holds
 one error or several. `Try<object>` goes the same way, so a validation failure
 with two errors is not reported as `UNHANDLED_EXCEPTION`.
 
-Three inputs throw at the assignment to a `MultiResult<object>`, where 3.0.1
+Two inputs throw at the assignment to a `MultiResult<object>`, where 3.0.1
 gave a success holding the boxed result:
 
 | `inner` | Thrown | Why |
 |---|---|---|
 | `default(Result<T>)` | `InvalidOperationException` | the conversion reads `Error`, as `MultiResult<int> m = default(Result<int>);` always has |
-| `Result<T>.Failure("", "")` | `InvalidOperationException` | `Error` cannot tell it from a default result |
 | a `MultiResult` after `DisposeErrors()` | `ObjectDisposedException` | there is nothing left to copy, as in `Map` and `Bind` |
 
 A default `RichResult` throws as the first row does. `Result<object>` and
-`RichResult<object>` do not throw for the first two rows. They carry the invalid
-failure through, and its `Error` throws when it is read. For the third row they
+`RichResult<object>` do not throw for the first row. They carry the invalid
+failure through, and its `Error` throws when it is read. For the second row they
 throw the same `ObjectDisposedException`.
+
+`Result<T>.Failure("", "")` threw here in 3.1.0, because `Error` took it for a
+default result. It is an ordinary failure now and converts like one.
 
 ## What it costs
 
