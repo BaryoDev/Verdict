@@ -35,6 +35,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   as text, so `{OrderId}` in it is printed as is. Its doc comment and
   docs/packages/logging.md now say so. The docs said `LogStructured` took
   "your own event and property names", which it does not.
+- **`WithTimeout` left the operation unobserved when the caller cancelled.**
+  2.6.0 observed the abandoned task on the timeout exit only. When the caller's
+  token was cancelled, during the wait or before the call, `WithTimeout` threw
+  `OperationCanceledException` and a fault that arrived later in the operation
+  was raised through `TaskScheduler.UnobservedTaskException`. The task is now
+  observed on every exit that stops waiting for it. `WithTimeout` still throws
+  `OperationCanceledException` for a cancelled token, and the operation's own
+  exception is still not rethrown to a caller that cancelled.
 
 ## [3.1.0] - 2026-12-08
 
