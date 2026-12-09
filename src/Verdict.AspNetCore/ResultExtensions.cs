@@ -269,10 +269,13 @@ public static class ResultExtensions
     /// <summary>
     /// Whether HTTP forbids a body with this status. Writing the value anyway
     /// made Kestrel throw after the handler returned, so the client got an
-    /// empty 204 and the server logged an unhandled exception.
+    /// empty 204 and the server logged an unhandled exception. 205 is in the
+    /// list because Kestrel refuses a body on it as well: on .NET 8 it throws,
+    /// and on .NET 10 the response went out with no length and the client
+    /// waited for a body that never came.
     /// </summary>
     private static bool ForbidsBody(int statusCode) =>
-        statusCode == 204 || statusCode == 304 || (statusCode >= 100 && statusCode < 200);
+        statusCode == 204 || statusCode == 205 || statusCode == 304 || (statusCode >= 100 && statusCode < 200);
 
     // Source-generated, so no reflection. A ValidationProblemDetails keeps its
     // errors; any other subclass is written as a plain ProblemDetails.

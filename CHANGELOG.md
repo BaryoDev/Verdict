@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **A success mapped to 205 wrote a body.** `ToHttpResult(successStatusCode: 205)`
+  returned a JSON result and `ToActionResult(successStatusCode: 205)` an
+  `ObjectResult`, and Kestrel does not allow a body on 205. On .NET 8 it threw
+  after the handler returned and logged an unhandled exception. On .NET 10 the
+  response went out with a `Content-Type` and no length, and the client waited
+  for a body until its own timeout. 205 is now handled like 204 and 304: a bare
+  status code, on every `ToHttpResult` and `ToActionResult` overload. If you
+  returned a value with 205, the value is no longer written. Use 200.
+
 ## [3.1.0] - 2026-12-08
 
 A failed result assigned to `Result<object>` no longer reads as a success,
