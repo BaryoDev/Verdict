@@ -13,7 +13,7 @@ return Load(id)
 | `Log` | always, at one level for success and another for failure |
 | `LogSuccess` | on success only |
 | `LogError` | on failure only |
-| `LogStructured` | with your own event and property names |
+| `LogStructured` | always, as one event with `IsSuccess`, `ErrorCode` and `ErrorMessage` as properties, at Information for success and Error for failure |
 | `ResultLogger.Execute` | wraps an operation and logs start, outcome and any throw |
 
 ## The exception survives

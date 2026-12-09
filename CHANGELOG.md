@@ -25,6 +25,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   alerting. `Error.UnhandledExceptionCode` now has a default mapping to 500. A
   mapping of your own for that code, in `options.StatusCodeMappings` or through
   `RegisterMapping`, still wins.
+- **`LogStructured` logged a failure at Information.** It had one delegate,
+  fixed at that level, so a failure and its exception fell below a Warning
+  filter while `Log` and `LogError` put the same result at Error. A failure is
+  now logged at Error. A success stays at Information, and the event id (3,
+  `ResultStructured`), the template and the properties are the same. If an
+  alert counts Error entries, failures passed to `LogStructured` now count.
+  The `messageTemplate` argument is not a template and never was: it is logged
+  as text, so `{OrderId}` in it is printed as is. Its doc comment and
+  docs/packages/logging.md now say so. The docs said `LogStructured` took
+  "your own event and property names", which it does not.
 
 ## [3.1.0] - 2026-12-08
 
