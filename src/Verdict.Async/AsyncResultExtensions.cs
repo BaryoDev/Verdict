@@ -572,7 +572,8 @@ public static class AsyncResultExtensions
     /// it can only stop waiting. On timeout the operation keeps running, and its
     /// outcome is observed to avoid an unobserved task exception.
     /// A caller cancelling is distinct from a timeout and is surfaced as
-    /// OperationCanceledException rather than as a timeout failure.
+    /// OperationCanceledException rather than as a timeout failure. The
+    /// operation is abandoned on that exit too, so it is observed there as well.
     /// </remarks>
     private static async Task<bool> RaceAgainstTimeout(
         Task resultTask,
@@ -586,7 +587,11 @@ public static class AsyncResultExtensions
                 "Timeout must not be negative.");
         }
 
-        cancellationToken.ThrowIfCancellationRequested();
+        if (cancellationToken.IsCancellationRequested)
+        {
+            Observe(resultTask);
+            cancellationToken.ThrowIfCancellationRequested();
+        }
 
         if (resultTask.IsCompleted) return true;
 
@@ -603,9 +608,11 @@ public static class AsyncResultExtensions
         }
 
         // The timer won, which means either the timeout elapsed or the caller
-        // cancelled. Cancellation is the caller's, not a timeout.
-        cancellationToken.ThrowIfCancellationRequested();
+        // cancelled. Either way nothing awaits the operation from here on, so
+        // it is observed before the throw. Cancellation is the caller's, not a
+        // timeout.
         Observe(resultTask);
+        cancellationToken.ThrowIfCancellationRequested();
         return false;
     }
 

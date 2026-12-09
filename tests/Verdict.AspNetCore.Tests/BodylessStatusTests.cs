@@ -6,13 +6,14 @@ using Xunit;
 namespace Verdict.AspNetCore.Tests;
 
 /// <summary>
-/// A success mapped to 204 or 304 used to write the value as JSON, and Kestrel
-/// throws when a response with one of those codes gets a body.
+/// A success mapped to 204, 205 or 304 used to write the value as JSON, and
+/// Kestrel throws when a response with one of those codes gets a body.
 /// </summary>
 public class BodylessStatusTests
 {
     [Theory]
     [InlineData(204)]
+    [InlineData(205)]
     [InlineData(304)]
     public void ToHttpResultSendsNoBody(int status)
     {
@@ -24,6 +25,7 @@ public class BodylessStatusTests
 
     [Theory]
     [InlineData(204)]
+    [InlineData(205)]
     [InlineData(304)]
     public void ToHttpResultWithAContextSendsNoBody(int status)
     {
@@ -57,6 +59,24 @@ public class BodylessStatusTests
 
         var code = Assert.IsType<StatusCodeResult>(result.Result);
         Assert.Equal(304, code.StatusCode);
+    }
+
+    [Fact]
+    public void A205IsNotWrittenAsAnObject()
+    {
+        var result = Result<int>.Success(42).ToActionResult(successStatusCode: 205);
+
+        var code = Assert.IsType<StatusCodeResult>(result.Result);
+        Assert.Equal(205, code.StatusCode);
+    }
+
+    [Fact]
+    public void A205WithAContextIsNotWrittenAsAnObject()
+    {
+        var result = Result<int>.Success(42).ToActionResult(new DefaultHttpContext(), 205);
+
+        var code = Assert.IsType<StatusCodeResult>(result.Result);
+        Assert.Equal(205, code.StatusCode);
     }
 
     [Fact]
