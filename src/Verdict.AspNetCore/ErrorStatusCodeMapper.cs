@@ -51,6 +51,10 @@ public static class ErrorStatusCodeMapper
         { "INTERNAL_ERROR", 500 },
         { "SERVER_ERROR", 500 },
         { "DATABASE_ERROR", 500 },
+        // The code Error.FromException and Try give. The exception does not
+        // survive JSON, so without an entry an error read back from another
+        // service fell through to 400.
+        { Error.UnhandledExceptionCode, 500 },
         { "EXTERNAL_SERVICE_ERROR", 502 },
         { "SERVICE_UNAVAILABLE", 503 },
         { "TIMEOUT", 504 }

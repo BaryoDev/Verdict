@@ -17,6 +17,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   for a body until its own timeout. 205 is now handled like 204 and 304: a bare
   status code, on every `ToHttpResult` and `ToActionResult` overload. If you
   returned a value with 205, the value is no longer written. Use 200.
+- **An `UNHANDLED_EXCEPTION` error answered 400 once its exception was gone.**
+  `ErrorStatusCodeMapper` returned 500 for it only while `Error.Exception` was
+  set. `Verdict.Json` never writes the exception, so a service that read the
+  error back from another service and called `ToHttpResult` answered 400 with
+  `"errorCode":"UNHANDLED_EXCEPTION"`, and the failure stayed out of 5xx
+  alerting. `Error.UnhandledExceptionCode` now has a default mapping to 500. A
+  mapping of your own for that code, in `options.StatusCodeMappings` or through
+  `RegisterMapping`, still wins.
 
 ## [3.1.0] - 2026-12-08
 
