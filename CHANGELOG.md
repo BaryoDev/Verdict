@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`Result<T>.Failure("", "")` was accepted and then threw on every read.**
+  `Error` took a failure with an empty code and an empty message for
+  `default(Result<T>)`, so `Error`, `Map`, `Bind`, `Match`, `ToJson` and
+  `ToHttpResult` all threw `InvalidOperationException` with "invalid state
+  (likely from default struct initialization)", far from the call that built
+  it. The same went for `Result.Failure("", "")` and for an `Error` built from
+  nulls. `Error` now tells the two apart: a default result holds
+  `default(Error)`, whose `Code` is null, and an `Error` that was constructed
+  never has a null `Code`. A failure with an empty code and message reads as
+  what it is, an error with an empty code and an empty message.
+  `default(Result<T>)`, `default(Result)` and `Failure(default(Error))` still
+  throw when `Error` is read.
+
+  What changes for existing code: an assignment of `Result<T>.Failure("", "")`
+  to a `MultiResult<T>` or `MultiResult<object>` threw
+  `InvalidOperationException` in 3.1.0 and now gives a failure with that one
+  error. Code that caught the exception to detect an empty failure should test
+  `error.Code.Length == 0 && error.Message.Length == 0`. `ToJson` writes such a
+  failure as `{"isSuccess":false,"error":{"code":"","message":""}}`, and
+  `FromJson` still refuses that payload, as it does from any sender.
+
 ## [3.1.0] - 2026-12-08
 
 A failed result assigned to `Result<object>` no longer reads as a success,
