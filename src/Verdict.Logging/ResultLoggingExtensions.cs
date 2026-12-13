@@ -27,6 +27,15 @@ public static class ResultLoggingExtensions
             new EventId(3, "ResultStructured"),
             "{Message} - IsSuccess: {IsSuccess}, ErrorCode: {ErrorCode}, ErrorMessage: {ErrorMessage}");
 
+    // The same event and the same properties, at Error. One delegate at
+    // Information logged a failure and its exception below a Warning filter,
+    // while Log and LogError put the same result at Error.
+    private static readonly Action<ILogger, string, bool, string?, string?, Exception?> _logStructuredFailure =
+        LoggerMessage.Define<string, bool, string?, string?>(
+            LogLevel.Error,
+            new EventId(3, "ResultStructured"),
+            "{Message} - IsSuccess: {IsSuccess}, ErrorCode: {ErrorCode}, ErrorMessage: {ErrorMessage}");
+
     /// <summary>
     /// Logs the result (success or failure) using the provided logger.
     /// Success = Information level, Failure = Error level.
@@ -136,12 +145,17 @@ public static class ResultLoggingExtensions
     }
 
     /// <summary>
-    /// Logs with structured logging support (include error code, message in log properties).
+    /// Logs one event that carries <c>IsSuccess</c>, <c>ErrorCode</c> and
+    /// <c>ErrorMessage</c> as log properties.
+    /// Success = Information level, Failure = Error level.
     /// </summary>
     /// <typeparam name="T">The result value type.</typeparam>
     /// <param name="result">The result to log.</param>
     /// <param name="logger">The logger instance.</param>
-    /// <param name="messageTemplate">The message template.</param>
+    /// <param name="messageTemplate">
+    /// The log message. It is logged as text, as the <c>Message</c> property:
+    /// a placeholder such as <c>{OrderId}</c> in it is not filled in.
+    /// </param>
     /// <returns>The original result for chaining.</returns>
     public static Result<T> LogStructured<T>(
         this Result<T> result,
@@ -150,13 +164,15 @@ public static class ResultLoggingExtensions
     {
         if (logger == null) throw new ArgumentNullException(nameof(logger));
 
-        _logStructured(
-            logger,
-            messageTemplate,
-            result.IsSuccess,
-            result.IsFailure ? result.Error.Code : null,
-            result.IsFailure ? result.Error.Message : null,
-            result.IsFailure ? result.Error.Exception : null);
+        if (result.IsSuccess)
+        {
+            _logStructured(logger, messageTemplate, true, null, null, null);
+        }
+        else
+        {
+            var error = result.Error;
+            _logStructuredFailure(logger, messageTemplate, false, error.Code, error.Message, error.Exception);
+        }
 
         return result;
     }

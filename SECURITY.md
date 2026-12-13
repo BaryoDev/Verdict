@@ -5,7 +5,7 @@
 | Version | Supported                      |
 | ------- | ------------------------------ |
 | 3.x     | Yes                            |
-| 2.x     | Security fixes until 3.1 ships |
+| 2.x     | No, ended when 3.1.0 shipped   |
 | 1.x     | No                             |
 
 ## What this library is exposed to

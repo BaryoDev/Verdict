@@ -48,7 +48,9 @@ as 400 and never appeared in 5xx alerting.
 
 `ErrorStatusCodeMapper` maps about thirty conventional codes (`NOT_FOUND` to 404,
 `UNAUTHORIZED` to 401, `DUPLICATE_EMAIL` to 409, and so on). Anything unmapped is
-400, or 500 if it carries an exception.
+400, or 500 if it carries an exception. `UNHANDLED_EXCEPTION`, the code
+`Error.FromException` and `Try` give, is 500 with or without the exception, so
+an error read back from JSON, which never carries one, keeps its status.
 
 Prefer `options.StatusCodeMappings`, which is scoped to a container, over
 `ErrorStatusCodeMapper.RegisterMapping`, which is process-wide.

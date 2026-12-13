@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using FluentAssertions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -13,6 +14,25 @@ namespace Verdict.Logging.Tests;
 public class ResultLoggingExtensionsTests
 {
     private readonly ILogger _logger;
+
+    private sealed record Entry(LogLevel Level, int EventId, string Text, Exception? Exception);
+
+    private sealed class RecordingLogger : ILogger
+    {
+        public List<Entry> Entries { get; } = new();
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(
+            LogLevel logLevel,
+            EventId eventId,
+            TState state,
+            Exception? exception,
+            Func<TState, Exception?, string> formatter) =>
+            Entries.Add(new Entry(logLevel, eventId.Id, formatter(state, exception), exception));
+    }
 
     public ResultLoggingExtensionsTests()
     {
@@ -147,6 +167,45 @@ public class ResultLoggingExtensionsTests
         // Assert
         logged.Should().Be(result);
         logged.IsFailure.Should().BeTrue();
+    }
+
+    [Fact]
+    public void LogStructured_Failure_LogsAtError()
+    {
+        var logger = new RecordingLogger();
+        var cause = new InvalidOperationException("the database rejected the write");
+
+        Result<int>.Failure(new Error("DB_DOWN", "could not save", cause)).LogStructured(logger, "Saving order");
+
+        var entry = logger.Entries.Should().ContainSingle().Subject;
+        entry.Level.Should().Be(LogLevel.Error);
+        entry.EventId.Should().Be(3);
+        entry.Exception.Should().BeSameAs(cause);
+        entry.Text.Should().Be("Saving order - IsSuccess: False, ErrorCode: DB_DOWN, ErrorMessage: could not save");
+    }
+
+    [Fact]
+    public void LogStructured_Success_LogsAtInformation()
+    {
+        var logger = new RecordingLogger();
+
+        Result<int>.Success(42).LogStructured(logger, "Saving order");
+
+        var entry = logger.Entries.Should().ContainSingle().Subject;
+        entry.Level.Should().Be(LogLevel.Information);
+        entry.EventId.Should().Be(3);
+        entry.Exception.Should().BeNull();
+    }
+
+    [Fact]
+    public void LogStructured_LogsItsMessageAsText()
+    {
+        var logger = new RecordingLogger();
+
+        Result<int>.Success(42).LogStructured(logger, "Saving order {OrderId}");
+
+        logger.Entries.Should().ContainSingle()
+            .Which.Text.Should().StartWith("Saving order {OrderId} - ");
     }
 
     [Fact]
