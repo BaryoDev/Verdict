@@ -28,7 +28,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   error. Code that caught the exception to detect an empty failure should test
   `error.Code.Length == 0 && error.Message.Length == 0`. `ToJson` writes such a
   failure as `{"isSuccess":false,"error":{"code":"","message":""}}`, and
-  `FromJson` still refuses that payload, as it does from any sender.
+  `FromJson` reads it back as the same failure. An `error` that is missing, null
+  or an object without `code` and `message` is still refused.
 - **A success mapped to 205 wrote a body.** `ToHttpResult(successStatusCode: 205)`
   returned a JSON result and `ToActionResult(successStatusCode: 205)` an
   `ObjectResult`, and Kestrel does not allow a body on 205. On .NET 8 it threw
