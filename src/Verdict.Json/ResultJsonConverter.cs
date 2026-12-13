@@ -43,6 +43,7 @@ public class ResultJsonConverter<T> : JsonConverter<Result<T>>
         var sawValue = false;
         var sawError = false;
         Error error = default;
+        var errorComplete = false;
 
         while (reader.Read())
         {
@@ -79,8 +80,10 @@ public class ResultJsonConverter<T> : JsonConverter<Result<T>>
                     return Result<T>.Success(value!);
                 }
                 
-                // Validate error is not in default state for failure results
-                if (string.IsNullOrEmpty(error.Code) && string.IsNullOrEmpty(error.Message))
+                // An error object with both fields present is a failure, even
+                // when both are empty strings. One missing, null or lacking
+                // either field is not.
+                if (!errorComplete && string.IsNullOrEmpty(error.Code) && string.IsNullOrEmpty(error.Message))
                 {
                     throw new JsonException("Missing 'error' property for failure result (isSuccess=false)");
                 }
@@ -119,7 +122,7 @@ public class ResultJsonConverter<T> : JsonConverter<Result<T>>
                         throw new JsonException("Duplicate 'error' property");
                     }
 
-                    error = _errorConverter.Read(ref reader, typeof(Error), options);
+                    error = ErrorJsonConverter.ReadError(ref reader, out errorComplete);
                     sawError = true;
                     break;
                 default:

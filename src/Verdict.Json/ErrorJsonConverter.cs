@@ -27,7 +27,15 @@ public class ErrorJsonConverter : JsonConverter<Error>
 
     /// <inheritdoc />
     public override Error Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        => ReadError(ref reader, out _);
+
+    // Also reports whether both "code" and "message" were present, so a Result
+    // reader can tell an error written as empty strings from one that was not
+    // written at all.
+    internal static Error ReadError(ref Utf8JsonReader reader, out bool sawCodeAndMessage)
     {
+        sawCodeAndMessage = false;
+
         if (reader.TokenType != JsonTokenType.StartObject)
         {
             throw new JsonException("Expected StartObject token");
@@ -42,6 +50,7 @@ public class ErrorJsonConverter : JsonConverter<Error>
         {
             if (reader.TokenType == JsonTokenType.EndObject)
             {
+                sawCodeAndMessage = sawCode && sawMessage;
                 return new Error(code, message);
             }
 

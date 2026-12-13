@@ -163,16 +163,36 @@ public class ResultJsonConverterTests
     }
 
     [Fact]
-    public void Deserialize_FailureJsonWithEmptyError_ShouldThrowJsonException()
+    public void Deserialize_FailureJsonWithEmptyCodeAndMessage_ReadsAnEmptyFailure()
     {
-        // Arrange
         var json = """{"isSuccess":false,"error":{"code":"","message":""}}""";
 
-        // Act & Assert
-        var exception = Assert.Throws<JsonException>(() =>
+        var result = JsonSerializer.Deserialize<Result<int>>(json, _options);
+
+        result.IsFailure.Should().BeTrue();
+        result.Error.Should().Be(new Error("", ""));
+    }
+
+    [Fact]
+    public void AnEmptyFailureSurvivesAJsonRoundTrip()
+    {
+        var original = Result<int>.Failure("", "");
+
+        var json = original.ToJson();
+        var back = VerdictJsonExtensions.FromJson<int>(json);
+
+        json.Should().Be("""{"isSuccess":false,"error":{"code":"","message":""}}""");
+        back.Should().Be(original);
+    }
+
+    [Theory]
+    [InlineData("""{"isSuccess":false,"error":null}""")]
+    [InlineData("""{"isSuccess":false,"error":{}}""")]
+    [InlineData("""{"isSuccess":false,"error":{"other":1}}""")]
+    public void Deserialize_FailureJsonWithNullOrBlankError_ShouldThrowJsonException(string json)
+    {
+        Assert.Throws<JsonException>(() =>
             JsonSerializer.Deserialize<Result<int>>(json, _options));
-        
-        exception.Message.Should().Contain("Missing 'error' property for failure result");
     }
 
     private class TestUser
