@@ -7,6 +7,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **A success mapped to 205 wrote a body.** `ToHttpResult(successStatusCode: 205)`
+  returned a JSON result and `ToActionResult(successStatusCode: 205)` an
+  `ObjectResult`, and Kestrel does not allow a body on 205. On .NET 8 it threw
+  after the handler returned and logged an unhandled exception. On .NET 10 the
+  response went out with a `Content-Type` and no length, and the client waited
+  for a body until its own timeout. 205 is now handled like 204 and 304: a bare
+  status code, on every `ToHttpResult` and `ToActionResult` overload. If you
+  returned a value with 205, the value is no longer written. Use 200.
+- **An `UNHANDLED_EXCEPTION` error answered 400 once its exception was gone.**
+  `ErrorStatusCodeMapper` returned 500 for it only while `Error.Exception` was
+  set. `Verdict.Json` never writes the exception, so a service that read the
+  error back from another service and called `ToHttpResult` answered 400 with
+  `"errorCode":"UNHANDLED_EXCEPTION"`, and the failure stayed out of 5xx
+  alerting. `Error.UnhandledExceptionCode` now has a default mapping to 500. A
+  mapping of your own for that code, in `options.StatusCodeMappings` or through
+  `RegisterMapping`, still wins.
+- **`LogStructured` logged a failure at Information.** It had one delegate,
+  fixed at that level, so a failure and its exception fell below a Warning
+  filter while `Log` and `LogError` put the same result at Error. A failure is
+  now logged at Error. A success stays at Information, and the event id (3,
+  `ResultStructured`), the template and the properties are the same. If an
+  alert counts Error entries, failures passed to `LogStructured` now count.
+  The `messageTemplate` argument is not a template and never was: it is logged
+  as text, so `{OrderId}` in it is printed as is. Its doc comment and
+  docs/packages/logging.md now say so. The docs said `LogStructured` took
+  "your own event and property names", which it does not.
+- **`WithTimeout` left the operation unobserved when the caller cancelled.**
+  2.6.0 observed the abandoned task on the timeout exit only. When the caller's
+  token was cancelled, during the wait or before the call, `WithTimeout` threw
+  `OperationCanceledException` and a fault that arrived later in the operation
+  was raised through `TaskScheduler.UnobservedTaskException`. The task is now
+  observed on every exit that stops waiting for it. `WithTimeout` still throws
+  `OperationCanceledException` for a cancelled token, and the operation's own
+  exception is still not rethrown to a caller that cancelled.
+
 ## [3.1.0] - 2026-12-08
 
 A failed result assigned to `Result<object>` no longer reads as a success,

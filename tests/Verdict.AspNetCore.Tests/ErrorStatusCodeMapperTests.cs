@@ -42,6 +42,24 @@ public class ErrorStatusCodeMapperTests
     }
 
     [Fact]
+    public void TheUnhandledExceptionCodeIsAServerErrorWithoutItsException()
+    {
+        // What a service holds after reading the error back from JSON: the
+        // code survives the wire and the exception does not.
+        var error = new Error(Error.UnhandledExceptionCode, "An error occurred.");
+
+        ErrorStatusCodeMapper.GetStatusCode(error).Should().Be(500);
+    }
+
+    [Fact]
+    public void TheUnhandledExceptionCodeIsStillAServerErrorWithItsException()
+    {
+        var error = Error.FromException(new InvalidOperationException("boom"), sanitize: true);
+
+        ErrorStatusCodeMapper.GetStatusCode(error).Should().Be(500);
+    }
+
+    [Fact]
     public void RegisterMapping_ShouldOverrideDefault()
     {
         // Arrange

@@ -93,6 +93,67 @@ public class WithTimeoutTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => task);
     }
 
+    /// <summary>
+    /// A caller that cancels stops waiting, and the operation it handed over is
+    /// abandoned as it is on a timeout. Its fault was only observed on the
+    /// timeout exit, so on this one it came back later through
+    /// TaskScheduler.UnobservedTaskException.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WithTimeout_WhenCallerCancels_ObservesTheAbandonedTask(bool cancelBeforeTheCall)
+    {
+        // Counts only this test's fault. The event is process-wide and other
+        // tests run beside this one.
+        var marker = "late fault " + Guid.NewGuid();
+        var raised = 0;
+        EventHandler<UnobservedTaskExceptionEventArgs> handler = (_, e) =>
+        {
+            foreach (var inner in e.Exception.InnerExceptions)
+            {
+                if (inner.Message == marker)
+                {
+                    Interlocked.Increment(ref raised);
+                    e.SetObserved();
+                }
+            }
+        };
+
+        TaskScheduler.UnobservedTaskException += handler;
+        try
+        {
+            await Abandon(marker, cancelBeforeTheCall);
+
+            for (var i = 0; i < 3; i++)
+            {
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+            }
+
+            Assert.Equal(0, Volatile.Read(ref raised));
+        }
+        finally
+        {
+            TaskScheduler.UnobservedTaskException -= handler;
+        }
+
+        static async Task Abandon(string marker, bool cancelBeforeTheCall)
+        {
+            var operation = new TaskCompletionSource<Result<int>>(TaskCreationOptions.RunContinuationsAsynchronously);
+            using var cts = new CancellationTokenSource();
+
+            if (cancelBeforeTheCall) cts.Cancel();
+            var waiting = operation.Task.WithTimeout(TimeSpan.FromSeconds(30), TimeoutError, cts.Token);
+            if (!cancelBeforeTheCall) cts.Cancel();
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => waiting);
+
+            // The operation fails after the caller has gone.
+            operation.SetException(new InvalidOperationException(marker));
+        }
+    }
+
     [Fact]
     public async Task WithTimeout_NonGeneric_WhenSlow_ReturnsTimeoutError()
     {
