@@ -121,8 +121,7 @@ public readonly struct MultiResult<T> : IBoxedResult, IBoxedMultiResult
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     /// <typeparamref name="T"/> is <see cref="object"/> and the value is a
-    /// default <see cref="Result"/>, <see cref="Result{T}"/> or <c>RichResult</c>,
-    /// or a failure with an empty code and message, whose <c>Error</c> throws.
+    /// default <see cref="Result"/>, <see cref="Result{T}"/> or <c>RichResult</c>.
     /// </exception>
     /// <exception cref="ObjectDisposedException">
     /// <typeparamref name="T"/> is <see cref="object"/> and the value is a failed

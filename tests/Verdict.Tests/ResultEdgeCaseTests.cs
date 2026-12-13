@@ -42,6 +42,60 @@ public class ResultEdgeCaseTests
     }
 
     [Fact]
+    public void AFailureWithAnEmptyCodeAndMessageCanBeRead()
+    {
+        // It was taken for default(Result<int>), so Error threw "invalid
+        // state" and with it Map, Bind, Match, ToJson and ToHttpResult.
+        var result = Result<int>.Failure("", "");
+
+        result.IsFailure.Should().BeTrue();
+        result.Error.Code.Should().BeEmpty();
+        result.Error.Message.Should().BeEmpty();
+        result.Error.Should().Be(new Error("", ""));
+    }
+
+    [Fact]
+    public void ANonGenericFailureWithAnEmptyCodeAndMessageCanBeRead()
+    {
+        var result = Result.Failure("", "");
+
+        result.IsFailure.Should().BeTrue();
+        result.Error.Should().Be(new Error("", ""));
+    }
+
+    [Fact]
+    public void AnErrorBuiltFromNullsCanBeRead()
+    {
+        Result<int> result = new Error(null!, null!);
+
+        result.Error.Should().Be(new Error("", ""));
+    }
+
+    [Fact]
+    public void ADefaultResultIsStillAnInvalidFailure()
+    {
+        var generic = default(Result<int>);
+        var plain = default(Result);
+
+        var fromGeneric = Record.Exception(() => generic.Error);
+        var fromPlain = Record.Exception(() => plain.Error);
+
+        fromGeneric.Should().BeOfType<InvalidOperationException>().Which.Message.Should().Contain("invalid state");
+        fromPlain.Should().BeOfType<InvalidOperationException>().Which.Message.Should().Contain("invalid state");
+    }
+
+    [Fact]
+    public void AFailureGivenADefaultErrorIsStillAnInvalidFailure()
+    {
+        // default(Error) is no error at all, so there is nothing to read.
+        var generic = Result<int>.Failure(default(Error));
+        var plain = Result.Failure(default(Error));
+
+        Record.Exception(() => generic.Error).Should().BeOfType<InvalidOperationException>();
+        Record.Exception(() => plain.Error).Should().BeOfType<InvalidOperationException>();
+    }
+
+    [Fact]
     public void Success_WithReferenceType_ShouldStoreReference()
     {
         // Arrange

@@ -59,8 +59,13 @@ public readonly struct Result<T> : IEquatable<Result<T>>, IBoxedResult
                 throw new InvalidOperationException("Cannot access Error on a successful result.");
             }
 
-            // Validate we have a real error (not default struct initialization)
-            if (string.IsNullOrEmpty(_error.Code) && string.IsNullOrEmpty(_error.Message))
+            // default(Result<T>) never ran a constructor, so its error is
+            // default(Error), whose Code is null. An Error that was constructed
+            // never has a null Code, because the constructor stores an empty
+            // string for one. The test used to be "empty code and empty
+            // message", which also caught Failure("", ""): a failure the
+            // caller built on purpose, refused on every read.
+            if (_error.Code is null)
             {
                 throw new InvalidOperationException(
                     "Result is in invalid state (likely from default struct initialization). " +

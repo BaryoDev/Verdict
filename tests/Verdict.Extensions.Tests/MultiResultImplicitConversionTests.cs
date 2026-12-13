@@ -168,15 +168,25 @@ public class MultiResultImplicitConversionTests
     }
 
     [Fact]
-    public void AFailureWithAnEmptyCodeAndMessageThrowsTheSameWay()
+    public void AFailureWithAnEmptyCodeAndMessageIsCarriedAcross()
     {
-        // Error cannot tell this from a default result, so the conversion from
-        // Result<T> has always thrown for it too.
-        var sameT = Record.Exception(() => { MultiResult<int> m = Result<int>.Failure("", ""); });
-        var toObject = Record.Exception(() => { MultiResult<object> m = Result<int>.Failure("", ""); });
+        // Error used to take this for a default result, so the conversion
+        // threw. It is a failure the caller built, and it converts like one.
+        MultiResult<int> sameT = Result<int>.Failure("", "");
+        MultiResult<object> toObject = Result<int>.Failure("", "");
 
-        Assert.IsType<InvalidOperationException>(sameT);
-        Assert.IsType<InvalidOperationException>(toObject);
+        try
+        {
+            Assert.True(sameT.IsFailure);
+            Assert.Equal(new Error("", ""), Assert.Single(sameT.Errors.ToArray()));
+            Assert.True(toObject.IsFailure);
+            Assert.Equal(new Error("", ""), Assert.Single(toObject.Errors.ToArray()));
+        }
+        finally
+        {
+            sameT.DisposeErrors();
+            toObject.DisposeErrors();
+        }
     }
 
     [Fact]
